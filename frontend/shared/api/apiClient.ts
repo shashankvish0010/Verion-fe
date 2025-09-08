@@ -1,0 +1,113 @@
+import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
+
+// API Configuration
+const API_CONFIG = {
+  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000',
+  timeout: 10000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+} as const;
+
+// API endpoints
+export const API_ENDPOINTS = {
+  AUTH: {
+    LOGIN: '/api/v1/auth/login',
+    SIGNUP: '/api/v1/auth/signup',
+    ME: '/api/v1/auth/profile',
+  },
+  USERS: {
+    PROFILE: '/api/v1/users/profile',
+    CHANGE_PASSWORD: '/api/v1/users/change-password',
+  },
+  DASHBOARD: {
+    DATA: '/api/v1/dashboard/data',
+    STATS: '/api/v1/dashboard/stats',
+  },
+  DOCUMENTS: {
+    UPLOAD: '/api/v1/documents/upload',
+    USER_DOCUMENTS: '/api/v1/documents/user',
+    DELETE: (id: string) => `/api/v1/documents/${id}`,
+    DOWNLOAD: (id: string) => `/api/v1/documents/${id}/download`,
+    ANALYSIS: (id: string) => `/api/v1/documents/${id}/analysis`,
+  },
+  UPLOADS: {
+    INIT_BATCH: '/api/v1/upload/batch',
+    GET_BATCH: (batchId: string) => `/api/v1/upload/batch/${batchId}`,
+    REQUEUE_FAILED: (batchId: string) => `/api/v1/upload/batch/${batchId}/requeue-failed`,
+    PRESIGN_ITEM: (itemId: string) => `/api/v1/upload/item/${itemId}/presign`,
+    VERIFY_ITEM: (itemId: string) => `/api/v1/upload/item/${itemId}/verify`,
+  },
+  AI_CHAT: {
+    SEND_MESSAGE: '/api/v1/ai-chat/send',
+    HISTORY: '/api/v1/ai-chat/history',
+    CLEAR_HISTORY: '/api/v1/ai-chat/clear',
+    SUGGESTIONS: '/api/v1/ai-chat/suggestions',
+  },
+} as const;
+
+// Create axios instance with default config
+const createApiClient = (): AxiosInstance => {
+  const client = axios.create(API_CONFIG)
+
+  // Add auth token to requests
+  client.interceptors.request.use(
+    (config: InternalAxiosRequestConfig) => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`
+      }
+      return config
+    },
+    (error) => {
+      return Promise.reject(error)
+    }
+  )
+
+  // Handle auth errors and responses
+  client.interceptors.response.use(
+    (response: AxiosResponse) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        // Token expired or invalid
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('token')
+          localStorage.removeItem('user')
+          if (window.location.pathname !== '/') {
+            window.location.href = '/'
+          }
+        }
+      }
+      return Promise.reject(error)
+    }
+  )
+
+  return client
+}
+
+export const apiClient = createApiClient()
+
+// Helper functions
+export const handleApiError = (error: any): string => {
+  if (error.response?.data?.error) {
+    return error.response.data.error
+  }
+  if (error.response?.data?.message) {
+    return error.response.data.message
+  }
+  if (error.message) {
+    return error.message
+  }
+  return 'An unexpected error occurred'
+}
+
+export const isNetworkError = (error: any): boolean => {
+  return !error.response && error.request
+}
+
+export const getErrorMessage = (error: any): string => {
+  if (isNetworkError(error)) {
+    return 'Network error. Please check your connection.'
+  }
+  return handleApiError(error)
+} 
