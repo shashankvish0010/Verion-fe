@@ -15,5 +15,3 @@ export { dashboardKeys } from './hooks';
 // Re-export API calls
 export { dashboardCalls } from './calls';
 
-// Re-export components
-export { default as Dashboard } from './components/Dashboard'; 
