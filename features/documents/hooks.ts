@@ -1,0 +1,178 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'react-hot-toast';
+import { documentCalls, type DocumentFile } from './calls';
+import { useCallback, useRef } from 'react';
+
+// Query keys
+export const documentKeys = {
+  all: ['documents'] as const,
+  userDocuments: () => [...documentKeys.all, 'user'] as const,
+  document: (id: string) => [...documentKeys.all, 'document', id] as const,
+};
+
+// Hook to get user documents
+export const useUserDocuments = () => {
+  return useQuery({
+    queryKey: documentKeys.userDocuments(),
+    queryFn: documentCalls.getUserDocuments,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    gcTime: 10 * 60 * 1000, // 10 minutes
+    retry: 2,
+  });
+};
+
+// Hook to upload document
+export const useUploadDocument = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: documentCalls.uploadDocument,
+    onSuccess: (data) => {
+      // Invalidate and refetch user documents
+      queryClient.invalidateQueries({ queryKey: documentKeys.userDocuments() });
+      
+      toast.success(`Successfully uploaded ${data.data.document.name}`);
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.message || 'Failed to upload document';
+      toast.error(errorMessage);
+    },
+  });
+};
+
+// Hook to delete document
+export const useDeleteDocument = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: documentCalls.deleteDocument,
+    onSuccess: (data, documentId) => {
+      // Remove document from cache
+      queryClient.setQueryData(documentKeys.userDocuments(), (old: any) => {
+        if (old?.data) {
+          return {
+            ...old,
+            data: old.data.filter((doc: DocumentFile) => doc.id !== documentId)
+          };
+        }
+        return old;
+      });
+      
+      toast.success('Document deleted successfully');
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.message || 'Failed to delete document';
+      toast.error(errorMessage);
+    },
+  });
+};
+
+// Hook to download document
+export const useDownloadDocument = () => {
+  return useMutation({
+    mutationFn: documentCalls.downloadDocument,
+    onSuccess: (blob, documentId) => {
+      // Create download link
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `document-${documentId}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      
+      toast.success('Document downloaded successfully');
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.message || 'Failed to download document';
+      toast.error(errorMessage);
+    },
+  });
+};
+
+// Hook to get document analysis
+export const useDocumentAnalysis = (documentId: string) => {
+  return useQuery({
+    queryKey: documentKeys.document(documentId),
+    queryFn: () => documentCalls.getDocumentAnalysis(documentId),
+    enabled: !!documentId,
+    staleTime: 10 * 60 * 1000, // 10 minutes
+    gcTime: 20 * 60 * 1000, // 20 minutes
+    retry: 2,
+  });
+}; 
+
+// Adaptive parallel uploads with bounded concurrency and throttling
+export type UploadStatus = 'idle' | 'uploading' | 'uploaded' | 'failed';
+
+type ParallelUploadsOptions = {
+  initialConcurrency?: number;
+  onProgress?: (index: number, percent: number) => void;
+  onStatusChange?: (index: number, status: UploadStatus) => void;
+};
+
+export const useParallelUploads = (options: ParallelUploadsOptions = {}) => {
+  const initialConcurrency = options.initialConcurrency ?? 10;
+  const allowedWorkersRef = useRef<number>(initialConcurrency);
+  const maxWorkersRef = useRef<number>(initialConcurrency);
+
+  const start = useCallback(async (files: File[]) => {
+    if (!files.length) return;
+
+    type Job = { fn: () => Promise<void>; index: number; attempts: number };
+    const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const isThrottleError = (e: any) => {
+      const status = e?.response?.status;
+      return status === 429 || (typeof status === 'number' && status >= 500);
+    };
+
+    const jobs: Job[] = files.map((file, index) => ({
+      index,
+      attempts: 0,
+      fn: async () => {
+        options.onStatusChange?.(index, 'uploading');
+        try {
+          await documentCalls.uploadDocumentWithProgress(file, (p) => options.onProgress?.(index, p));
+          options.onStatusChange?.(index, 'uploaded');
+        } catch (e: any) {
+          options.onStatusChange?.(index, 'failed');
+          throw e;
+        }
+      },
+    }));
+
+    const queue: Job[] = [...jobs];
+
+    async function worker(workerId: number) {
+      while (true) {
+        if (workerId > allowedWorkersRef.current) return; // stop this worker after current cycle
+        const job = queue.shift();
+        if (!job) return;
+        try {
+          await job.fn();
+          // optional gentle recovery: slowly increase allowed workers back towards max
+          if (allowedWorkersRef.current < maxWorkersRef.current) {
+            allowedWorkersRef.current = Math.min(maxWorkersRef.current, allowedWorkersRef.current + 1);
+          }
+        } catch (e: any) {
+          if (isThrottleError(e) && job.attempts < 5) {
+            job.attempts += 1;
+            // Exponential backoff with jitter
+            const backoffMs = Math.min(5000, 300 * Math.pow(2, job.attempts)) + Math.floor(Math.random() * 200);
+            // Reduce concurrency by half (but keep at least 1)
+            allowedWorkersRef.current = Math.max(1, Math.floor(allowedWorkersRef.current / 2));
+            await delay(backoffMs);
+            queue.push(job);
+          }
+          // Non-retryable or too many attempts: drop (status already set to failed)
+        }
+      }
+    }
+
+    const workers = Array.from({ length: maxWorkersRef.current }, (_, i) => worker(i + 1));
+    await Promise.all(workers);
+  }, [options, initialConcurrency]);
+
+  return { start };
+};
