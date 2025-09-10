@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Upload, Send, MessageSquare, Bot, User, RotateCcw, LogOut } from 'lucide-react'
+import { Upload, Send, Bot, User, RotateCcw, LogOut, Plus } from 'lucide-react'
 import { useIsAuthenticated, useLogout } from '@/features/auth'
 import { useSendMessage, useChatHistory, useClearChatHistory, type ChatMessage } from '@/features/ai-chat'
 
@@ -64,6 +64,29 @@ export default function DashboardPage() {
     }
   }
 
+  // Auto-resize textarea
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  
+  const adjustTextareaHeight = () => {
+    const textarea = textareaRef.current
+    if (textarea) {
+      // Reset height to auto to get the correct scrollHeight
+      textarea.style.height = 'auto'
+      // Calculate new height with constraints
+      const newHeight = Math.min(Math.max(textarea.scrollHeight, 56), 200)
+      textarea.style.height = `${newHeight}px`
+    }
+  }
+
+  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setQuery(e.target.value)
+    adjustTextareaHeight()
+  }
+
+  useEffect(() => {
+    adjustTextareaHeight()
+  }, [query])
+
   // Removed document actions and helpers (download/delete/list formatting)
 
   const formatDate = (date: Date) => {
@@ -90,200 +113,211 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50 to-indigo-50">
+    <div className="min-h-screen" style={{ backgroundColor: 'var(--background)' }}>
       {/* Header */}
-      <header className="bg-white/80 backdrop-blur-md border-b border-gray-200 sticky top-0 z-50">
-        <div className="max-w-full mx-auto px-4 md:px-6">
-          <div className="flex justify-between items-center h-16">
+      <header className="sticky top-0 z-50 border-b" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
+        <div className="max-w-6xl mx-auto px-4 md:px-6 py-4">
+          <div className="flex justify-between items-center">
             <div className="flex items-center space-x-3">
-              <div className="w-8 h-8 bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg flex items-center justify-center">
-                <Bot className="h-5 w-5 text-white" />
+              <div className="w-10 h-10 flex items-center justify-center">
+                <img
+                  src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg"
+                  alt="Logo"
+                  className="w-full h-full object-contain"
+                />
               </div>
-              <span className="text-xl font-bold text-gray-900">LawFirm AI</span>
+              <h1 className="text-xl font-semibold" style={{ color: 'var(--foreground)' }}>AI Assistant</h1>
             </div>
             <div className="flex items-center space-x-4">
+              <button
+                onClick={() => router.push('/upload')}
+                className="inline-flex items-center space-x-2 px-6 py-3 rounded-xl font-medium transition-all duration-200 hover:scale-105 hover:shadow-lg active:scale-95"
+                style={{ 
+                  backgroundColor: '#ffffff',
+                  color: '#1f2937',
+                  border: '1px solid #e5e7eb',
+                  boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = '#f9fafb'
+                  e.currentTarget.style.borderColor = '#d1d5db'
+                  e.currentTarget.style.boxShadow = '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)'
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = '#ffffff'
+                  e.currentTarget.style.borderColor = '#e5e7eb'
+                  e.currentTarget.style.boxShadow = '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)'
+                }}
+              >
+                <Upload className="h-5 w-5" />
+                <span>Upload Documents</span>
+              </button>
               {isAuthenticated ? (
                 <button
                   onClick={logout}
-                  className="inline-flex items-center space-x-2 px-3 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-colors"
+                  className="inline-flex items-center space-x-2 px-3 py-2 rounded-lg border transition-colors"
+                  style={{ 
+                    borderColor: 'var(--border)', 
+                    color: 'var(--foreground)',
+                    backgroundColor: 'var(--card)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = 'var(--accent)'
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'var(--card)'
+                  }}
                 >
                   <LogOut className="h-4 w-4" />
                   <span>Logout</span>
                 </button>
               ) : (
-                <span className="text-gray-500 italic">Demo Mode - No Login Required</span>
+                <span className="italic" style={{ color: 'var(--muted-foreground)' }}>Demo Mode</span>
               )}
             </div>
           </div>
         </div>
       </header>
 
-      {/* Top CTA */}
-      <div className="max-w-full mx-auto px-4 md:px-6 pt-6">
-        <div className="rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 p-5 text-white flex items-center justify-between shadow-lg">
-          <div>
-            <h2 className="text-lg font-semibold">{
-              `Welcome back${user?.firstName ? `, ${user.firstName}` : ''}`
-            }</h2>
-            <p className="text-sm opacity-90">Chat with your documents using the assistant below.</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-full mx-auto px-4 md:px-6 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Sidebar - Upload CTA only */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-2xl shadow-soft p-5 sticky top-24">
-              <div className="p-4 bg-blue-50 rounded-lg">
-                <h3 className="text-sm font-medium text-blue-900 mb-1">Upload documents</h3>
-                <p className="text-xs text-blue-700 mb-3">Use the upload page for fast, parallel uploads.</p>
-                <button onClick={() => router.push('/upload')} className="inline-flex items-center gap-2 text-xs px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors">
-                  <Upload className="h-3 w-3" /> Open Uploads
-                </button>
+      {/* Main Chat Interface */}
+      <div className="flex-1 flex flex-col max-w-4xl mx-auto w-full px-4 py-6">
+        {/* Chat Messages */}
+        <div className="flex-1 overflow-y-auto">
+          {messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full text-center px-4 py-12">
+              <div className="w-20 h-20 mb-8 flex items-center justify-center">
+                <img
+                  src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg"
+                  alt="Logo"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <h1 className="text-3xl font-semibold mb-3" style={{ color: 'var(--foreground)' }}>How can I help you today?</h1>
+              <p className="text-lg mb-10" style={{ color: 'var(--muted-foreground)' }}>Ask me anything about your legal documents</p>
+              
+              {/* Quick suggestions */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl w-full">
+                {suggestions.map((suggestion, index) => (
+                  <button
+                    key={index}
+                    onClick={() => setQuery(suggestion)}
+                    className="p-6 text-left rounded-xl border transition-all duration-200 hover:scale-105"
+                    style={{ 
+                      backgroundColor: 'var(--card)', 
+                      borderColor: 'var(--border)',
+                      color: 'var(--foreground)'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = 'var(--accent)'
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'var(--card)'
+                    }}
+                  >
+                    <p className="text-sm leading-relaxed">{suggestion}</p>
+                  </button>
+                ))}
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="space-y-8 py-6">
+              {messages.map((message: ChatMessage) => (
+                <div
+                  key={message.id}
+                  className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div className={`flex items-start space-x-4 max-w-[85%] ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      message.type === 'user' 
+                        ? 'bg-gray-600' 
+                        : 'bg-gray-800'
+                    }`}>
+                      {message.type === 'user' ? (
+                        <User className="h-5 w-5 text-white" />
+                      ) : (
+                        <Bot className="h-5 w-5 text-white" />
+                      )}
+                    </div>
+                    <div className={`rounded-xl px-6 py-4 shadow-sm ${
+                      message.type === 'user'
+                        ? 'bg-gray-700 text-white'
+                        : 'bg-gray-800 text-gray-100'
+                    }`}>
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
 
-          {/* Main Chat Area */}
-          <div className="lg:col-span-2">
-            <div className="bg-white rounded-2xl shadow-soft min-h-[calc(100vh-180px)] flex flex-col">
-              {/* Chat Header */}
-              <div className="p-5 border-b border-gray-200">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 bg-gradient-to-r from-blue-600 to-purple-600 rounded-full flex items-center justify-center">
+              {/* Loading indicator */}
+              {sendMessage.isPending && (
+                <div className="flex justify-start">
+                  <div className="flex items-start space-x-4">
+                    <div className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center">
                       <Bot className="h-5 w-5 text-white" />
                     </div>
-                    <div>
-                      <h2 className="text-lg font-semibold text-gray-900">AI Legal Assistant</h2>
-                      <p className="text-sm text-gray-500">
-                        {selectedFiles.length > 0 
-                          ? `Analyzing ${selectedFiles.length} selected document(s)`
-                          : 'Ask questions about your legal documents'
-                        }
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => clearChatHistory.mutate()}
-                    className="flex items-center space-x-2 text-gray-500 hover:text-gray-700 transition-colors"
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                    <span className="text-sm">Clear Chat</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Messages */}
-              <div className="flex-1 overflow-y-auto p-6 md:p-7 space-y-4">
-                {chatLoading ? (
-                  <div className="flex items-center justify-center py-8">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="text-center py-8 text-gray-500">
-                    <MessageSquare className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-                    <p>No messages yet</p>
-                    <p className="text-sm">Start a conversation with your AI assistant</p>
-                  </div>
-                ) : (
-                  messages.map((message: ChatMessage) => (
-                    <div
-                      key={message.id}
-                      className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
-                    >
-                      <div className={`flex items-start space-x-3 max-w-[90%] ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                          message.type === 'user' 
-                            ? 'bg-primary-600' 
-                            : 'bg-gradient-to-r from-blue-600 to-purple-600'
-                        }`}>
-                          {message.type === 'user' ? (
-                            <User className="h-4 w-4 text-white" />
-                          ) : (
-                            <Bot className="h-4 w-4 text-white" />
-                          )}
-                        </div>
-                        <div className={`rounded-2xl px-4 py-3 ${
-                          message.type === 'user'
-                            ? 'bg-primary-600 text-white shadow-sm'
-                            : 'bg-gray-100 text-gray-900 ring-1 ring-gray-200'
-                        }`}>
-                          <p className="text-sm leading-relaxed">{message.content}</p>
-                          <p className={`text-xs mt-2 ${
-                            message.type === 'user' ? 'text-primary-100' : 'text-gray-500'
-                          }`}>
-                            {formatDate(message.timestamp)}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                )}
-
-                {/* Loading indicator */}
-                {sendMessage.isPending && (
-                  <div className="flex justify-start">
-                    <div className="flex items-start space-x-3">
-                      <div className="w-8 h-8 bg-gradient-to-r from-blue-600 to-purple-600 rounded-full flex items-center justify-center">
-                        <Bot className="h-4 w-4 text-white" />
-                      </div>
-                      <div className="bg-gray-100 rounded-2xl px-4 py-3 ring-1 ring-gray-200">
-                        <div className="flex space-x-1">
-                          <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
-                          <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
-                          <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                        </div>
+                    <div className="bg-gray-800 rounded-xl px-6 py-4">
+                      <div className="flex space-x-1">
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
                       </div>
                     </div>
                   </div>
-                )}
-
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* Input Area */}
-              <div className="p-5 border-t border-gray-200">
-                {/* Suggestions */}
-                <div className="mb-3 flex flex-wrap gap-2">
-                  {suggestions.map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => setQuery(s)}
-                      className="text-xs px-3 py-1.5 rounded-full border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                    >
-                      {s}
-                    </button>
-                  ))}
                 </div>
-                <div className="flex space-x-3">
-                  <div className="flex-1 relative">
-                    <textarea
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      onKeyPress={handleKeyPress}
-                      placeholder={
-                        selectedFiles.length > 0
-                          ? `Ask me about ${selectedFiles.length} selected document(s)...`
-                          : "Ask me anything about your legal documents..."
-                      }
-                      className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-none"
-                      rows={2}
-                    />
-                    <p className="mt-2 text-xs text-gray-500">Press Enter to send • Shift+Enter for a new line</p>
-                  </div>
-                  <button
-                    onClick={handleSendMessage}
-                    disabled={!query.trim() || sendMessage.isPending}
-                    className="px-4 py-2 text-sm bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
-                  >
-                    <Send className="h-4 w-4" />
-                    <span>Send</span>
-                  </button>
-                </div>
-              </div>
+              )}
+
+              <div ref={messagesEndRef} />
             </div>
+          )}
+        </div>
+
+        {/* Input Area */}
+        <div className="border-t py-6" style={{ borderColor: 'var(--border)' }}>
+          <div className="max-w-4xl mx-auto px-4">
+            <div className="relative">
+              <textarea
+                ref={textareaRef}
+                value={query}
+                onChange={handleTextareaChange}
+                onKeyPress={handleKeyPress}
+                placeholder="Message AI Assistant..."
+                className="w-full px-6 py-4 pr-14 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-white/30 focus:border-transparent transition-all duration-200 scrollbar-hide"
+                style={{ 
+                  backgroundColor: 'var(--input)', 
+                  borderColor: 'var(--border)', 
+                  color: 'var(--foreground)',
+                  minHeight: '56px', 
+                  maxHeight: '200px',
+                  height: '56px'
+                }}
+                rows={1}
+              />
+              <button
+                onClick={handleSendMessage}
+                disabled={!query.trim() || sendMessage.isPending}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-3 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{ 
+                  backgroundColor: 'var(--primary)', 
+                  color: 'var(--primary-foreground)' 
+                }}
+                onMouseEnter={(e) => {
+                  if (!e.currentTarget.disabled) {
+                    e.currentTarget.style.opacity = '0.9'
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!e.currentTarget.disabled) {
+                    e.currentTarget.style.opacity = '1'
+                  }
+                }}
+              >
+                <Send className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="text-xs mt-3 text-center" style={{ color: 'var(--muted-foreground)' }}>
+              Press Enter to send • Shift+Enter for a new line
+            </p>
           </div>
         </div>
       </div>

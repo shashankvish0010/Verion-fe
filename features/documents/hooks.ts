@@ -122,9 +122,13 @@ export const useParallelUploads = (options: ParallelUploadsOptions = {}) => {
 
     type Job = { fn: () => Promise<void>; index: number; attempts: number };
     const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    const isThrottleError = (e: any) => {
+    const isRetryableError = (e: any) => {
       const status = e?.response?.status;
-      return status === 429 || (typeof status === 'number' && status >= 500);
+      const isTimeout = e?.code === 'ECONNABORTED' || e?.message?.includes('timeout') || e?.message?.includes('socket hang up');
+      const isThrottle = status === 429 || (typeof status === 'number' && status >= 500);
+      const isNetworkError = !e?.response && e?.request;
+      
+      return isTimeout || isThrottle || isNetworkError;
     };
 
     const jobs: Job[] = files.map((file, index) => ({
@@ -156,16 +160,26 @@ export const useParallelUploads = (options: ParallelUploadsOptions = {}) => {
             allowedWorkersRef.current = Math.min(maxWorkersRef.current, allowedWorkersRef.current + 1);
           }
         } catch (e: any) {
-          if (isThrottleError(e) && job.attempts < 5) {
+          if (isRetryableError(e) && job.attempts < 3) {
             job.attempts += 1;
-            // Exponential backoff with jitter
-            const backoffMs = Math.min(5000, 300 * Math.pow(2, job.attempts)) + Math.floor(Math.random() * 200);
-            // Reduce concurrency by half (but keep at least 1)
-            allowedWorkersRef.current = Math.max(1, Math.floor(allowedWorkersRef.current / 2));
+            // Exponential backoff with jitter - longer delays for timeout errors
+            const baseDelay = e?.code === 'ECONNABORTED' || e?.message?.includes('timeout') ? 2000 : 300;
+            const backoffMs = Math.min(10000, baseDelay * Math.pow(2, job.attempts)) + Math.floor(Math.random() * 500);
+            
+            // Reduce concurrency more aggressively for timeout errors
+            if (e?.code === 'ECONNABORTED' || e?.message?.includes('timeout')) {
+              allowedWorkersRef.current = Math.max(1, Math.floor(allowedWorkersRef.current / 3));
+            } else {
+              allowedWorkersRef.current = Math.max(1, Math.floor(allowedWorkersRef.current / 2));
+            }
+            
+            console.log(`Retrying upload attempt ${job.attempts} after ${backoffMs}ms delay`);
             await delay(backoffMs);
             queue.push(job);
+          } else {
+            // Non-retryable or too many attempts: drop (status already set to failed)
+            console.error(`Upload failed permanently for file ${files[job.index]?.name}:`, e);
           }
-          // Non-retryable or too many attempts: drop (status already set to failed)
         }
       }
     }

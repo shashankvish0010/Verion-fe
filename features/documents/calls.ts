@@ -1,4 +1,4 @@
-import { apiClient, API_ENDPOINTS } from '@/shared/api/apiClient';
+import { apiClient, uploadClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
 // Types and Interfaces
 export interface DocumentFile {
@@ -38,7 +38,7 @@ export const documentCalls = {
     const formData = new FormData();
     formData.append('document', file);
     
-    const response = await apiClient.post(API_ENDPOINTS.DOCUMENTS.UPLOAD, formData, {
+    const response = await uploadClient.post(API_ENDPOINTS.DOCUMENTS.UPLOAD, formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -54,7 +54,7 @@ export const documentCalls = {
     const formData = new FormData();
     formData.append('document', file);
 
-    const response = await apiClient.post(API_ENDPOINTS.DOCUMENTS.UPLOAD, formData, {
+    const response = await uploadClient.post(API_ENDPOINTS.DOCUMENTS.UPLOAD, formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },

@@ -3,10 +3,16 @@ import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosResponse } from 
 // API Configuration
 const API_CONFIG = {
   baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000',
-  timeout: 10000,
+  timeout: 10000, // Default timeout for regular requests
   headers: {
     'Content-Type': 'application/json',
   },
+} as const;
+
+// Upload-specific configuration with longer timeout
+const UPLOAD_CONFIG = {
+  ...API_CONFIG,
+  timeout: 300000, // 5 minutes for file uploads
 } as const;
 
 // API endpoints
@@ -86,6 +92,47 @@ const createApiClient = (): AxiosInstance => {
 }
 
 export const apiClient = createApiClient()
+
+// Create a separate client for uploads with longer timeout
+const createUploadClient = (): AxiosInstance => {
+  const client = axios.create(UPLOAD_CONFIG)
+
+  // Add auth token to requests
+  client.interceptors.request.use(
+    (config: InternalAxiosRequestConfig) => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`
+      }
+      return config
+    },
+    (error) => {
+      return Promise.reject(error)
+    }
+  )
+
+  // Handle auth errors and responses
+  client.interceptors.response.use(
+    (response: AxiosResponse) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        // Token expired or invalid
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('token')
+          localStorage.removeItem('user')
+          if (window.location.pathname !== '/') {
+            window.location.href = '/'
+          }
+        }
+      }
+      return Promise.reject(error)
+    }
+  )
+
+  return client
+}
+
+export const uploadClient = createUploadClient()
 
 // Helper functions
 export const handleApiError = (error: any): string => {
