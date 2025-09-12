@@ -136,7 +136,7 @@ export default function SignupPage() {
                 <button
                   type="submit"
                   disabled={signup.isPending}
-                  className="w-full bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium py-2.5 mt-6 rounded-md"
+                  className="w-full bg-white text-black hover:bg-green-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium py-2.5 mt-6 rounded-md border border-green-200"
                 >
                   {signup.isPending ? 'Creating Account...' : 'Create Account'}
                 </button>

@@ -53,7 +53,7 @@ export default function LoginPage() {
                 placeholder="Enter your email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 rounded-md focus:outline-none focus:ring-2 focus:ring-white/30 focus:border-transparent transition-all duration-200"
+                className="w-full px-3 py-2 rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200"
                 style={{ 
                   backgroundColor: 'var(--input)', 
                   borderColor: 'var(--border)', 
@@ -74,7 +74,7 @@ export default function LoginPage() {
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3 py-2 pr-10 rounded-md focus:outline-none focus:ring-2 focus:ring-white/30 focus:border-transparent transition-all duration-200"
+                  className="w-full px-3 py-2 pr-10 rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200"
                   style={{ 
                     backgroundColor: 'var(--input)', 
                     borderColor: 'var(--border)', 
@@ -106,10 +106,11 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={login.isPending}
-              className="w-full disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium py-2.5 rounded-md"
+              className="w-full text-black disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium py-2.5 rounded-md border border-white/20 hover:bg-white/10"
               style={{ 
-                backgroundColor: 'var(--primary)', 
-                color: 'var(--primary-foreground)' 
+                backgroundColor: 'white', 
+                color: 'black',
+                borderColor: 'rgba(255, 255, 255, 0.2)'
               }}
             >
               {login.isPending ? 'Signing In...' : 'Sign In'}

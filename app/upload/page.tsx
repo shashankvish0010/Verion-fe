@@ -221,6 +221,10 @@ export default function UploadPage() {
                   <div className="w-2 h-2 rounded-full mt-2 flex-shrink-0" style={{ backgroundColor: 'var(--primary)' }}></div>
                   <span>Keep this tab open during uploads</span>
                 </li>
+                <li className="flex items-start gap-3">
+                  <div className="w-2 h-2 rounded-full mt-2 flex-shrink-0" style={{ backgroundColor: 'var(--destructive)' }}></div>
+                  <span className="font-medium" style={{ color: 'var(--destructive)' }}>Files need background processing - not immediately searchable</span>
+                </li>
               </ul>
             </div>
           </div>
@@ -234,7 +238,19 @@ export default function UploadPage() {
             </div>
             <div className="flex-1">
               <h2 className="text-2xl font-semibold mb-2" style={{ color: 'var(--foreground)' }}>Select files to upload</h2>
-              <p className="text-sm mb-6" style={{ color: 'var(--muted-foreground)' }}>Supported: .pdf, .doc, .docx, .xls, .xlsx, .ics</p>
+              <p className="text-sm mb-4" style={{ color: 'var(--muted-foreground)' }}>Supported: .pdf, .doc, .docx, .xls, .xlsx, .ics</p>
+              <div className="mb-6 p-4 rounded-lg border" style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--destructive)' }}>
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="w-5 h-5 mt-0.5 flex-shrink-0" style={{ color: 'var(--destructive)' }} />
+                  <div>
+                    <p className="text-sm font-medium mb-1" style={{ color: 'var(--destructive)' }}>Background Processing Required</p>
+                    <p className="text-xs" style={{ color: 'var(--muted-foreground)' }}>
+                      Uploaded files undergo text extraction, chunking, and indexing. 
+                      They will not be immediately available for search until processing is complete.
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
             <div className="flex gap-3">
               <button 
