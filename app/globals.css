@@ -10,75 +10,140 @@
 
 :root {
   /* Updated to use darker background color from user's image */
-  --background: oklch(0.08 0 0); /* Very dark charcoal/black background */
-  --foreground: oklch(0.985 0 0); /* White text */
-  --card: oklch(0.2 0.02 150); /* Lighter card background for contrast */
-  --card-foreground: oklch(0.985 0 0); /* White text on cards */
-  --popover: oklch(0.2 0.02 150); /* Lighter popover background */
-  --popover-foreground: oklch(0.985 0 0); /* White popover text */
-  --primary: oklch(0.985 0 0); /* White for primary buttons */
-  --primary-foreground: oklch(0.08 0 0); /* Dark background for button text */
-  --secondary: oklch(0.15 0.01 150); /* Dark gray for secondary elements */
-  --secondary-foreground: oklch(0.985 0 0); /* White for secondary text */
-  --muted: oklch(0.15 0.01 150); /* Dark gray for muted elements */
-  --muted-foreground: oklch(0.708 0 0); /* Light gray for muted text */
-  --accent: oklch(0.2 0.02 150); /* Slightly lighter accent */
-  --accent-foreground: oklch(0.985 0 0); /* White for accent text */
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.25 0.01 150); /* Subtle border color */
-  --input: oklch(0.15 0.01 150); /* Dark input backgrounds */
-  --ring: oklch(0.985 0 0 / 0.3); /* White focus ring */
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --radius: 0.5rem; /* Slightly smaller radius for professional look */
-  --sidebar: oklch(0.145 0.05 150);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.2 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.94 0 0);
-  --sidebar-accent-foreground: oklch(0.145 0.05 150);
-  --sidebar-border: oklch(0.8 0 0);
-  --sidebar-ring: oklch(0.145 0.05 150 / 0.3);
+  --background: 222 47% 5%;
+  --foreground: 210 40% 98%;
+
+  --card: 222 47% 7%;
+  --card-foreground: 210 40% 98%;
+
+  --popover: 222 47% 7%;
+  --popover-foreground: 210 40% 98%;
+
+  --primary: 79 25% 60%;
+  --primary-foreground: 222 47% 5%;
+  --primary-glow: 79 25% 70%;
+
+  --secondary: 217 32% 15%;
+  --secondary-foreground: 210 40% 98%;
+
+  --muted: 217 32% 12%;
+  --muted-foreground: 215 20% 65%;
+
+  --accent: 262 83% 58%;
+  --accent-foreground: 210 40% 98%;
+  --accent-glow: 262 83% 68%;
+
+  --success: 142 76% 36%;
+  --success-foreground: 210 40% 98%;
+
+  --warning: 45 93% 47%;
+  --warning-foreground: 222 47% 5%;
+
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 210 40% 98%;
+
+  --border: 217 32% 17%;
+  --input: 217 32% 17%;
+  --ring: 217 91% 60%;
+
+  --radius: 0.75rem;
+
+  /* Professional gradients */
+  --gradient-primary: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--primary-glow)) 100%);
+  --gradient-accent: linear-gradient(135deg, hsl(var(--accent)) 0%, hsl(var(--accent-glow)) 100%);
+  --gradient-hero: linear-gradient(135deg, hsl(var(--background)) 0%, hsl(217 32% 8%) 50%, hsl(var(--background)) 100%);
+  --gradient-card: linear-gradient(135deg, hsl(var(--card)) 0%, hsl(217 32% 9%) 100%);
+
+  /* Professional shadows */
+  --shadow-elegant: 0 20px 40px -12px hsl(var(--primary) / 0.25);
+  --shadow-glow: 0 0 40px hsl(var(--primary-glow) / 0.3);
+  --shadow-accent: 0 20px 40px -12px hsl(var(--accent) / 0.25);
+
+  /* Smooth transitions */
+  --transition-smooth: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-bounce: all 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+
+  --sidebar-background: 0 0% 98%;
+
+  --sidebar-foreground: 240 5.3% 26.1%;
+
+  --sidebar-primary: 240 5.9% 10%;
+
+  --sidebar-primary-foreground: 0 0% 98%;
+
+  --sidebar-accent: 240 4.8% 95.9%;
+
+  --sidebar-accent-foreground: 240 5.9% 10%;
+
+  --sidebar-border: 220 13% 91%;
+
+  --sidebar-ring: 217.2 91.2% 59.8%;
+
+  /* Normalize to HSL tokens for Tailwind's hsl(var(--token)) usage */
+  --background: 222 47% 5%;
+  --foreground: 210 40% 98%;
+  --card: 222 47% 7%;
+  --card-foreground: 210 40% 98%;
+  --popover: 222 47% 7%;
+  --popover-foreground: 210 40% 98%;
+  --primary: 79 25% 60%;
+  --primary-foreground: 222 47% 5%;
+  --secondary: 217 32% 15%;
+  --secondary-foreground: 210 40% 98%;
+  --muted: 217 32% 12%;
+  --muted-foreground: 215 20% 65%;
+  --accent: 262 83% 58%;
+  --accent-foreground: 210 40% 98%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 210 40% 98%;
+  --border: 217 32% 17%;
+  --input: 217 32% 17%;
+  --ring: 217 91% 60%;
+  --chart-1: 24 95% 53%;
+  --chart-2: 200 65% 45%;
+  --chart-3: 230 40% 45%;
+  --chart-4: 120 57% 55%;
+  --chart-5: 60 92% 54%;
+  --radius: 0.75rem;
+  --sidebar: 222 23% 12%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-primary: 222 47% 5%;
+  --sidebar-primary-foreground: 210 40% 98%;
+  --sidebar-accent: 222 14% 20%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-border: 220 13% 18%;
+  --sidebar-ring: 217 91% 60%;
 }
 
 .dark {
-  /* Updated dark mode to match the new darker theme */
-  --background: oklch(0.08 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.2 0.02 150);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.2 0.02 150);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.08 0 0);
-  --secondary: oklch(0.15 0.01 150);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.15 0.01 150);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.2 0.02 150);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.25 0.01 150);
-  --input: oklch(0.15 0.01 150);
-  --ring: oklch(0.985 0 0 / 0.3);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.145 0.05 150);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.985 0 0);
-  --sidebar-primary-foreground: oklch(0.145 0.05 150);
-  --sidebar-accent: oklch(0.25 0.02 150);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.25 0.02 150);
-  --sidebar-ring: oklch(0.985 0 0 / 0.3);
+  /* Dark mode keeps the same palette but allows future overrides */
+  --background: 222 47% 5%;
+  --foreground: 210 40% 98%;
+  --card: 222 47% 7%;
+  --card-foreground: 210 40% 98%;
+  --popover: 222 47% 7%;
+  --popover-foreground: 210 40% 98%;
+  --primary: 79 25% 60%;
+  --primary-foreground: 222 47% 5%;
+  --secondary: 217 32% 15%;
+  --secondary-foreground: 210 40% 98%;
+  --muted: 217 32% 12%;
+  --muted-foreground: 215 20% 65%;
+  --accent: 262 83% 58%;
+  --accent-foreground: 210 40% 98%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 210 40% 98%;
+  --border: 217 32% 17%;
+  --input: 217 32% 17%;
+  --ring: 217 91% 60%;
+  --sidebar: 222 23% 12%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-primary: 222 47% 5%;
+  --sidebar-primary-foreground: 210 40% 98%;
+  --sidebar-accent: 222 14% 20%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-border: 220 13% 18%;
+  --sidebar-ring: 217 91% 60%;
 }
 
 @theme inline {
@@ -128,25 +193,77 @@
   }
   
   body {
-    @apply bg-gray-50 text-gray-900;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    background-image: 
+      radial-gradient(circle at 20% 50%, hsl(var(--primary) / 0.08) 0%, transparent 50%),
+      radial-gradient(circle at 80% 20%, hsl(var(--accent) / 0.06) 0%, transparent 50%),
+      radial-gradient(circle at 40% 80%, hsl(var(--primary) / 0.04) 0%, transparent 50%);
+  }
+  /* Professional scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--muted));
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--primary) / 0.6);
   }
 }
 
 @layer components {
+  
+  .command-interface {
+    background: var(--gradient-card);
+    border: 1px solid hsl(var(--border));
+    box-shadow: var(--shadow-elegant);
+    backdrop-filter: blur(20px);
+    transition: var(--transition-smooth);
+  }
+
+  .command-interface:hover {
+    box-shadow: var(--shadow-glow);
+    border-color: hsl(var(--primary) / 0.5);
+  }
+
+  /* Professional glow effects */
+  .glow-primary {
+    box-shadow: var(--shadow-glow);
+  }
+
+  .glow-accent {
+    box-shadow: var(--shadow-accent);
+  }
+
+  /* Glassmorphism effect */
+  .glass {
+    background: hsl(var(--card) / 0.8);
+    backdrop-filter: blur(20px);
+    border: 1px solid hsl(var(--border) / 0.5);
+  }
+
   .btn-primary {
-    @apply bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 shadow-soft hover:shadow-glow;
+    @apply bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-3 px-6 rounded-lg transition-all duration-200 shadow-elegant hover:shadow-glow;
   }
   
   .btn-secondary {
-    @apply bg-white hover:bg-gray-50 text-gray-700 font-medium py-3 px-6 rounded-lg border border-gray-300 transition-all duration-200 shadow-soft;
+    @apply bg-white hover:bg-gray-50 text-gray-700 font-medium py-3 px-6 rounded-lg border border-gray-300 transition-all duration-200 shadow-elegant;
   }
   
   .input-field {
-    @apply w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all duration-200;
+    @apply w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-all duration-200;
   }
   
   .card {
-    @apply bg-white rounded-xl shadow-soft border border-gray-100;
+    @apply bg-white rounded-xl shadow-elegant border border-gray-100;
   }
   
   .scrollbar-hide {
@@ -157,5 +274,10 @@
   
   .scrollbar-hide::-webkit-scrollbar {
     display: none;  /* Chrome, Safari and Opera */
+  }
+
+  /* Helper for hero gradient background */
+  .bg-gradient-hero {
+    background: var(--gradient-hero);
   }
 } 

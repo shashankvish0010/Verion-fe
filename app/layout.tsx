@@ -21,8 +21,8 @@ export default function RootLayout({
   }))
 
   return (
-    <html lang="en">
-      <body>
+    <html lang="en" className="dark">
+      <body className="bg-background text-foreground">
         <QueryClientProvider client={queryClient}>
           {children}
           <Toaster 

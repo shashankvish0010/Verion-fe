@@ -15,6 +15,12 @@ const UPLOAD_CONFIG = {
   timeout: 300000, // 5 minutes for file uploads
 } as const;
 
+// AI Chat-specific configuration with extended timeout for RAG operations
+const AI_CHAT_CONFIG = {
+  ...API_CONFIG,
+  timeout: 60000, // 60 seconds for AI chat with RAG (embeddings + search + LLM)
+} as const;
+
 // API endpoints
 export const API_ENDPOINTS = {
   AUTH: {
@@ -133,6 +139,47 @@ const createUploadClient = (): AxiosInstance => {
 }
 
 export const uploadClient = createUploadClient()
+
+// Create a separate client for AI chat with extended timeout
+const createAiChatClient = (): AxiosInstance => {
+  const client = axios.create(AI_CHAT_CONFIG)
+
+  // Add auth token to requests
+  client.interceptors.request.use(
+    (config: InternalAxiosRequestConfig) => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`
+      }
+      return config
+    },
+    (error) => {
+      return Promise.reject(error)
+    }
+  )
+
+  // Handle auth errors and responses
+  client.interceptors.response.use(
+    (response: AxiosResponse) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        // Token expired or invalid
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('token')
+          localStorage.removeItem('user')
+          if (window.location.pathname !== '/') {
+            window.location.href = '/'
+          }
+        }
+      }
+      return Promise.reject(error)
+    }
+  )
+
+  return client
+}
+
+export const aiChatClient = createAiChatClient()
 
 // Helper functions
 export const handleApiError = (error: any): string => {

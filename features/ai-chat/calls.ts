@@ -1,4 +1,4 @@
-import { apiClient, API_ENDPOINTS } from '@/shared/api/apiClient';
+import { aiChatClient, apiClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
 // Types and Interfaces
 export interface ChatMessage {
@@ -20,6 +20,12 @@ export interface ChatResponse {
   message: string;
   data: {
     response: string;
+    model?: string;
+    usage?: {
+      inputTokens?: number;
+      outputTokens?: number;
+      totalTokens?: number;
+    };
     sources?: string[];
     confidence?: number;
   };
@@ -35,7 +41,7 @@ export interface ChatHistoryResponse {
 export const aiChatCalls = {
   // Send chat message
   sendMessage: async (request: ChatRequest): Promise<ChatResponse> => {
-    const response = await apiClient.post(API_ENDPOINTS.AI_CHAT.SEND_MESSAGE, request);
+    const response = await aiChatClient.post(API_ENDPOINTS.AI_CHAT.SEND_MESSAGE, request);
     return response.data;
   },
 

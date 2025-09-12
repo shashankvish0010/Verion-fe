@@ -146,82 +146,10 @@ export default function UploadPage() {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 py-8">
-        {/* Uploader Card */}
-        <div className="rounded-2xl border p-8 shadow-sm" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
-          <div className="flex items-start gap-6">
-            <div className="p-4 rounded-xl border" style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--border)' }}>
-              <UploadCloud className="w-8 h-8" style={{ color: 'var(--foreground)' }} />
-            </div>
-            <div className="flex-1">
-              <h2 className="text-2xl font-semibold mb-2" style={{ color: 'var(--foreground)' }}>Select files to upload</h2>
-              <p className="text-sm mb-6" style={{ color: 'var(--muted-foreground)' }}>Supported: .pdf, .doc, .docx, .xls, .xlsx, .ics</p>
-            </div>
-            <div className="flex gap-3">
-              <button 
-                onClick={onPick} 
-                className="inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-medium transition-all duration-200 disabled:opacity-50 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
-                style={{ 
-                  background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
-                  color: '#1e293b',
-                  border: '1px solid #e2e8f0',
-                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)'
-                }}
-                onMouseEnter={(e) => {
-                  if (!e.currentTarget.disabled) {
-                    e.currentTarget.style.background = 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)'
-                    e.currentTarget.style.borderColor = '#cbd5e1'
-                    e.currentTarget.style.transform = 'translateY(-2px)'
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!e.currentTarget.disabled) {
-                    e.currentTarget.style.background = 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)'
-                    e.currentTarget.style.borderColor = '#e2e8f0'
-                    e.currentTarget.style.transform = 'translateY(0px)'
-                  }
-                }}
-              >
-                <FileUp className="w-5 h-5" /> Choose files
-              </button>
-              <input ref={fileInputRef} type="file" multiple className="hidden" accept={Object.keys(ACCEPT).join(',')} onChange={(e) => onFilesSelected(e.target.files)} />
-            </div>
-          </div>
-
-          {localFiles.length > 0 && (
-            <div className="mt-8 space-y-4">
-              {localFiles.map((f, idx) => (
-                <div key={idx} className="rounded-xl border p-4" style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--border)' }}>
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>{f.file.name}</div>
-                    <div className="text-xs" style={{ color: 'var(--muted-foreground)' }}>{Math.round(f.file.size / 1024)} KB</div>
-                  </div>
-                  <div className="mb-3 h-3 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--muted)' }}>
-                    <div 
-                      className="h-3 transition-all duration-300" 
-                      style={{ 
-                        width: `${f.progress}%`,
-                        backgroundColor: f.status === 'failed' ? 'var(--destructive)' : 'var(--primary)'
-                      }} 
-                    />
-                  </div>
-                  <div className="text-xs flex items-center gap-2" style={{ color: 'var(--muted-foreground)' }}>
-                    {f.status === 'uploading' && <RefreshCcw className="w-4 h-4 animate-spin" />}
-                    {f.status === 'uploaded' && <CheckCircle2 className="w-4 h-4" style={{ color: 'var(--primary)' }} />}
-                    {f.status === 'failed' && <AlertTriangle className="w-4 h-4" style={{ color: 'var(--destructive)' }} />}
-                    <span className="capitalize font-medium">
-                      {f.status === 'failed' ? 'Upload failed - Click retry' : f.status}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Summary + Tips */}
+      <div className="max-w-6xl mx-auto px-4 py-6">
+        {/* Upload Summary Box - Always visible at top */}
         {localFiles.length > 0 && (
-          <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="mb-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 rounded-2xl border p-6 shadow-sm" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
               <div className="flex items-center justify-between mb-6">
                 <h3 className="text-lg font-semibold" style={{ color: 'var(--foreground)' }}>Upload Summary</h3>
@@ -297,6 +225,81 @@ export default function UploadPage() {
             </div>
           </div>
         )}
+
+        {/* Uploader Card */}
+        <div className="rounded-2xl border p-6 shadow-sm" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
+          <div className="flex items-start gap-6">
+            <div className="p-4 rounded-xl border" style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--border)' }}>
+              <UploadCloud className="w-8 h-8" style={{ color: 'var(--foreground)' }} />
+            </div>
+            <div className="flex-1">
+              <h2 className="text-2xl font-semibold mb-2" style={{ color: 'var(--foreground)' }}>Select files to upload</h2>
+              <p className="text-sm mb-6" style={{ color: 'var(--muted-foreground)' }}>Supported: .pdf, .doc, .docx, .xls, .xlsx, .ics</p>
+            </div>
+            <div className="flex gap-3">
+              <button 
+                onClick={onPick} 
+                className="inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-medium transition-all duration-200 disabled:opacity-50 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
+                style={{ 
+                  background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
+                  color: '#1e293b',
+                  border: '1px solid #e2e8f0',
+                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)'
+                }}
+                onMouseEnter={(e) => {
+                  if (!e.currentTarget.disabled) {
+                    e.currentTarget.style.background = 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)'
+                    e.currentTarget.style.borderColor = '#cbd5e1'
+                    e.currentTarget.style.transform = 'translateY(-2px)'
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!e.currentTarget.disabled) {
+                    e.currentTarget.style.background = 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)'
+                    e.currentTarget.style.borderColor = '#e2e8f0'
+                    e.currentTarget.style.transform = 'translateY(0px)'
+                  }
+                }}
+              >
+                <FileUp className="w-5 h-5" /> Choose files
+              </button>
+              <input ref={fileInputRef} type="file" multiple className="hidden" accept={Object.keys(ACCEPT).join(',')} onChange={(e) => onFilesSelected(e.target.files)} />
+            </div>
+          </div>
+
+          {localFiles.length > 0 && (
+            <div className="mt-6 space-y-4">
+              {localFiles.map((f, idx) => (
+                <div key={idx} className="rounded-xl border p-4" style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--border)' }}>
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>{f.file.name}</div>
+                    <div className="text-xs" style={{ color: 'var(--muted-foreground)' }}>{Math.round(f.file.size / 1024)} KB</div>
+                  </div>
+                  <div className="mb-3 h-3 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'var(--muted)' }}>
+                    <div 
+                      className="h-3 transition-all duration-300" 
+                      style={{ 
+                        width: `${f.progress}%`,
+                        backgroundColor: f.status === 'failed' ? 'var(--destructive)' : 'var(--primary)'
+                      }} 
+                    />
+                  </div>
+                  <div className="text-xs flex items-center gap-2" style={{ color: 'var(--muted-foreground)' }}>
+                    {f.status === 'uploading' && <RefreshCcw className="w-4 h-4 animate-spin" />}
+                    {f.status === 'uploaded' && <CheckCircle2 className="w-4 h-4" style={{ color: 'var(--primary)' }} />}
+                    {f.status === 'failed' && <AlertTriangle className="w-4 h-4" style={{ color: 'var(--destructive)' }} />}
+                    <span className="capitalize font-medium">
+                      {f.status === 'failed' ? 'Upload failed - Click retry' : f.status}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Summary + Tips */}
+        
       </div>
     </div>
   )

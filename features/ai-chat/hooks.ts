@@ -14,9 +14,12 @@ export const useChatHistory = () => {
   return useQuery({
     queryKey: aiChatKeys.history(),
     queryFn: aiChatCalls.getChatHistory,
-    staleTime: 1 * 60 * 1000, // 1 minute
-    gcTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 30 * 60 * 1000, // 30 minutes - only refetch if data is older than 30 minutes
+    gcTime: 60 * 60 * 1000, // 1 hour - keep in cache for 1 hour
     retry: 2,
+    refetchOnWindowFocus: false, // Don't refetch when window regains focus
+    refetchOnMount: false, // Don't refetch on mount if data exists in cache
+    refetchOnReconnect: false, // Don't refetch when reconnecting to internet
   });
 };
 
@@ -27,6 +30,14 @@ export const useSendMessage = () => {
   return useMutation({
     mutationFn: aiChatCalls.sendMessage,
     onSuccess: (data, variables) => {
+      console.log('🎉 Chat message sent successfully:', {
+        success: data.success,
+        message: data.message,
+        responseLength: data.data?.response?.length || 0,
+        responsePreview: data.data?.response?.substring(0, 100) + '...',
+        model: data.data?.model
+      });
+
       // Add user message to chat history
       const userMessage: ChatMessage = {
         id: Date.now().toString(),
@@ -44,19 +55,34 @@ export const useSendMessage = () => {
         timestamp: new Date(),
       };
 
-      // Update chat history in cache
-      queryClient.setQueryData(aiChatKeys.history(), (old: any) => {
-        if (old?.data) {
-          return {
-            ...old,
-            data: [...old.data, userMessage, aiMessage]
-          };
-        }
-        return old;
+      console.log('💬 Adding messages to chat history:', {
+        userMessage: userMessage.content,
+        aiMessage: aiMessage.content,
+        aiMessageLength: aiMessage.content.length
       });
 
-      // Invalidate chat history to ensure consistency
-      queryClient.invalidateQueries({ queryKey: aiChatKeys.history() });
+      // Update chat history in cache (works even if none exists yet)
+      queryClient.setQueryData(aiChatKeys.history(), (old: any) => {
+        if (old?.data) {
+          const newData = {
+            ...old,
+            data: [...old.data, userMessage, aiMessage],
+          };
+          console.log('📝 Updated chat history cache:', {
+            totalMessages: newData.data.length,
+            lastMessage: newData.data[newData.data.length - 1]?.content?.substring(0, 50) + '...'
+          });
+          return newData;
+        }
+        console.log('ℹ️ Initializing chat history cache with first messages');
+        return {
+          success: true,
+          message: 'Chat initialized',
+          data: [userMessage, aiMessage],
+        };
+      });
+
+      // No need to invalidate since we're updating the cache directly
     },
     onError: (error: any) => {
       const errorMessage = error?.message || 'Failed to send message';
