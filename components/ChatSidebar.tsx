@@ -156,7 +156,7 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
                     <div className="flex gap-1">
                       <Button
                         size="sm"
-                        variant="ghost"
+                        variant="glass"
                         className="h-6 px-2"
                         onClick={() => handleEditSave(session.id)}
                       >
@@ -164,7 +164,7 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
                       </Button>
                       <Button
                         size="sm"
-                        variant="ghost"
+                        variant="glass"
                         className="h-6 px-2"
                         onClick={handleEditCancel}
                       >
@@ -199,7 +199,7 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
                         <div className="flex items-center gap-1 ml-2">
                           <Button
                             size="sm"
-                            variant="ghost"
+                            variant="glass"
                             className="h-6 w-6 p-0"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -210,7 +210,7 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
                           </Button>
                           <Button
                             size="sm"
-                            variant="ghost"
+                            variant="glass"
                             className="h-6 w-6 p-0"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -221,7 +221,7 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
                           </Button>
                           <Button
                             size="sm"
-                            variant="ghost"
+                            variant="glass"
                             className="h-6 w-6 p-0 text-destructive hover:text-destructive"
                             onClick={(e) => {
                               e.stopPropagation();

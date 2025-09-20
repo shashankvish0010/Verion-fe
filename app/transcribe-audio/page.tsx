@@ -221,7 +221,7 @@ export default function TranscribeAudioPage() {
                       <Button
                         onClick={startRecording}
                         className="gap-2"
-                        variant="outline"
+                        variant="glass"
                       >
                         <Mic className="w-4 h-4" />
                         Start Recording
@@ -230,7 +230,7 @@ export default function TranscribeAudioPage() {
                       <Button
                         onClick={stopRecording}
                         className="gap-2"
-                        variant="destructive"
+                        variant="glass"
                       >
                         <Square className="w-4 h-4" />
                         Stop Recording
@@ -252,7 +252,7 @@ export default function TranscribeAudioPage() {
                       </div>
                       <Button
                         size="sm"
-                        variant="ghost"
+                        variant="glass"
                         onClick={clearAll}
                         className="text-destructive hover:text-destructive"
                       >
@@ -305,7 +305,7 @@ export default function TranscribeAudioPage() {
                 {transcriptionResult?.data.transcription && (
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="glass"
                     onClick={downloadTranscription}
                     className="gap-2"
                   >

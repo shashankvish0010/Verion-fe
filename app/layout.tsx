@@ -21,8 +21,8 @@ export default function RootLayout({
   }))
 
   return (
-    <html lang="en" className="dark">
-      <body className="bg-background text-foreground">
+    <html lang="en" suppressHydrationWarning>
+      <body className="bg-background min-h-screen">
         <QueryClientProvider client={queryClient}>
           {children}
           <Toaster 
