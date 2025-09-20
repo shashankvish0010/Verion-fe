@@ -1,0 +1,434 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { useLogout, useIsAuthenticated } from '@/features/auth'
+import { useTranslation, useLanguageDetection, useSupportedLanguages } from '@/features/translation'
+import { 
+  LogOut, 
+  Languages, 
+  ArrowRightLeft,
+  Copy,
+  Download,
+  Upload,
+  Loader2,
+  Check
+} from 'lucide-react'
+
+export default function TranslatePage() {
+  const { logout } = useLogout()
+  const { isAuthenticated, isLoading: authLoading, user } = useIsAuthenticated()
+  const { 
+    isTranslating, 
+    translationResult, 
+    error: translationError, 
+    translateText, 
+    clearResult: clearTranslation 
+  } = useTranslation()
+  const { 
+    isDetecting, 
+    detectionResult, 
+    error: detectionError, 
+    detectLanguage, 
+    clearResult: clearDetection 
+  } = useLanguageDetection()
+  const { 
+    languages, 
+    isLoading: languagesLoading, 
+    error: languagesError, 
+    fetchLanguages 
+  } = useSupportedLanguages()
+  
+  const [inputText, setInputText] = useState('')
+  const [outputText, setOutputText] = useState('')
+  const [sourceLanguage, setSourceLanguage] = useState('en')
+  const [targetLanguage, setTargetLanguage] = useState('ko')
+  const [copied, setCopied] = useState(false)
+
+  // Debug authentication status
+  useEffect(() => {
+    console.log('🔐 Auth Status:', { isAuthenticated, authLoading, user })
+    if (typeof window !== 'undefined') {
+      const token = localStorage.getItem('token')
+      console.log('🔑 Token exists:', !!token)
+    }
+  }, [isAuthenticated, authLoading, user])
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      console.log('🚫 User not authenticated, redirecting to login')
+      window.location.href = '/login'
+    }
+  }, [isAuthenticated, authLoading])
+
+  // Load supported languages on component mount
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchLanguages()
+    }
+  }, [fetchLanguages, isAuthenticated])
+
+  // Update output text when translation result changes
+  useEffect(() => {
+    if (translationResult?.data.translatedText) {
+      setOutputText(translationResult.data.translatedText)
+    }
+  }, [translationResult])
+
+  const handleTranslate = async () => {
+    if (!inputText.trim()) return
+
+    try {
+      await translateText(inputText, sourceLanguage, targetLanguage, {
+        preserveFormatting: true,
+        includeConfidence: true
+      })
+    } catch (error) {
+      console.error('Translation error:', error)
+      alert('Failed to translate text. Please try again.')
+    }
+  }
+
+  const swapLanguages = () => {
+    const tempLang = sourceLanguage
+    setSourceLanguage(targetLanguage)
+    setTargetLanguage(tempLang)
+    
+    // Also swap the text
+    const tempText = inputText
+    setInputText(outputText)
+    setOutputText(tempText)
+  }
+
+  const copyToClipboard = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch (error) {
+      console.error('Failed to copy text:', error)
+    }
+  }
+
+  const downloadTranslation = () => {
+    if (outputText) {
+      const blob = new Blob([outputText], { type: 'text/plain' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'translation.txt'
+      a.click()
+      URL.revokeObjectURL(url)
+    }
+  }
+
+  const clearAll = () => {
+    setInputText('')
+    setOutputText('')
+    clearTranslation()
+    clearDetection()
+  }
+
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file && file.type === 'text/plain') {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const text = e.target?.result as string
+        setInputText(text)
+      }
+      reader.readAsText(file)
+    }
+  }
+
+  // Show loading state while checking authentication
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-4" />
+          <p>Loading...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Show login prompt if not authenticated
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <Languages className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+          <h1 className="text-2xl font-bold mb-2">Authentication Required</h1>
+          <p className="text-muted-foreground mb-4">Please log in to use the translation features.</p>
+          <Button onClick={() => window.location.href = '/login'}>
+            Go to Login
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative min-h-screen bg-background">
+      {/* Top-right actions */}
+      <div className="absolute right-6 top-6 z-20">
+        <Button variant="glass" size="sm" onClick={logout} className="gap-2">
+          <LogOut className="h-4 w-4" />
+          Logout
+        </Button>
+      </div>
+
+      {/* Background accents */}
+      <div className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute -top-32 right-0 h-80 w-80 rounded-full blur-3xl opacity-30 bg-gradient-accent" />
+        <div className="absolute -bottom-24 left-0 h-72 w-72 rounded-full blur-3xl opacity-20 bg-gradient-primary" />
+      </div>
+
+      {/* Content */}
+      <div className="max-w-6xl mx-auto px-6 md:px-8 pt-12 md:pt-16">
+        <div className="text-center mb-8">
+          <div className="flex items-center justify-center gap-3 mb-4">
+            <div className="p-3 rounded-full bg-primary/10">
+              <Languages className="w-8 h-8 text-primary" />
+            </div>
+            <h1 className="text-3xl font-bold">Translate Text</h1>
+          </div>
+          <p className="text-muted-foreground max-w-2xl mx-auto">
+            Translate text between multiple languages using advanced AI translation models
+          </p>
+        </div>
+
+        <div className="space-y-6">
+          {/* Language Selection */}
+          <div className="bg-card/50 backdrop-blur-sm border border-border/30 rounded-xl p-6">
+            <h2 className="text-lg font-semibold mb-4">Language Selection</h2>
+            <div className="flex items-center gap-4">
+              {/* Source Language */}
+              <div className="flex-1">
+                <label className="text-sm font-medium text-muted-foreground mb-2 block">
+                  From
+                </label>
+                <select
+                  value={sourceLanguage}
+                  onChange={(e) => setSourceLanguage(e.target.value)}
+                  className="w-full p-3 border border-border/30 rounded-lg bg-background"
+                  disabled={languagesLoading}
+                >
+                  {languagesLoading ? (
+                    <option>Loading languages...</option>
+                  ) : (
+                    languages.map((lang) => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.flag} {lang.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              {/* Swap Button */}
+              <div className="flex items-end">
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={swapLanguages}
+                  className="gap-2"
+                >
+                  <ArrowRightLeft className="w-4 h-4" />
+                  Swap
+                </Button>
+              </div>
+
+              {/* Target Language */}
+              <div className="flex-1">
+                <label className="text-sm font-medium text-muted-foreground mb-2 block">
+                  To
+                </label>
+                <select
+                  value={targetLanguage}
+                  onChange={(e) => setTargetLanguage(e.target.value)}
+                  className="w-full p-3 border border-border/30 rounded-lg bg-background"
+                  disabled={languagesLoading}
+                >
+                  {languagesLoading ? (
+                    <option>Loading languages...</option>
+                  ) : (
+                    languages.map((lang) => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.flag} {lang.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Translation Interface */}
+          <div className="grid lg:grid-cols-2 gap-6">
+            {/* Input Section */}
+            <div className="space-y-4">
+              <div className="bg-card/50 backdrop-blur-sm border border-border/30 rounded-xl p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-lg font-semibold">
+                    {languages.find(l => l.code === sourceLanguage)?.flag} 
+                    {' '}
+                    {languages.find(l => l.code === sourceLanguage)?.name || 'Unknown'}
+                  </h2>
+                  <div className="flex gap-2">
+                    <Input
+                      type="file"
+                      accept=".txt"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                      id="file-upload"
+                    />
+                    <label htmlFor="file-upload">
+                      <Button size="sm" variant="default" className="gap-2">
+                        <Upload className="w-4 h-4" />
+                        Upload
+                      </Button>
+                    </label>
+                    <Button
+                      size="sm"
+                      variant="default"
+                      onClick={() => copyToClipboard(inputText)}
+                      className="gap-2"
+                    >
+                      <Copy className="w-4 h-4" />
+                      Copy
+                    </Button>
+                  </div>
+                </div>
+                <textarea
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  placeholder="Enter text to translate..."
+                  className="w-full h-64 p-4 border border-border/30 rounded-lg bg-background resize-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+                <div className="flex justify-between items-center mt-2 text-xs text-muted-foreground">
+                  <span>{inputText.length} characters</span>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => setInputText('')}
+                    className="text-destructive hover:text-destructive"
+                  >
+                    Clear
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Output Section */}
+            <div className="space-y-4">
+              <div className="bg-card/50 backdrop-blur-sm border border-border/30 rounded-xl p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-lg font-semibold">
+                    {languages.find(l => l.code === targetLanguage)?.flag} 
+                    {' '}
+                    {languages.find(l => l.code === targetLanguage)?.name || 'Unknown'}
+                  </h2>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="default"
+                      onClick={() => copyToClipboard(outputText)}
+                      className="gap-2"
+                    >
+                      {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                      {copied ? 'Copied!' : 'Copy'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="default"
+                      onClick={downloadTranslation}
+                      className="gap-2"
+                    >
+                      <Download className="w-4 h-4" />
+                      Download
+                    </Button>
+                  </div>
+                </div>
+                <div className="w-full h-64 p-4 border border-border/30 rounded-lg bg-muted/20 overflow-y-auto">
+                  {translationError ? (
+                    <div className="flex items-center justify-center h-full text-destructive">
+                      <div className="text-center">
+                        <Languages className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                        <p className="font-medium">Translation Error</p>
+                        <p className="text-sm text-muted-foreground mt-1">{translationError}</p>
+                      </div>
+                    </div>
+                  ) : outputText ? (
+                    <div>
+                      <pre className="whitespace-pre-wrap text-sm leading-relaxed">
+                        {outputText}
+                      </pre>
+                      {translationResult?.data && (
+                        <div className="mt-4 p-3 bg-muted/30 rounded-lg">
+                          <h4 className="text-sm font-medium mb-2">Translation Details:</h4>
+                          <div className="text-xs text-muted-foreground space-y-1">
+                            <p>Source: {translationResult.data.sourceLanguage}</p>
+                            <p>Target: {translationResult.data.targetLanguage}</p>
+                            <p>Confidence: {(translationResult.data.confidence * 100).toFixed(1)}%</p>
+                            <p>Processing Time: {translationResult.data.processingTime}</p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-muted-foreground">
+                      <div className="text-center">
+                        <Languages className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                        <p>Translation will appear here</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="flex justify-between items-center mt-2 text-xs text-muted-foreground">
+                  <span>{outputText.length} characters</span>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => setOutputText('')}
+                    className="text-destructive hover:text-destructive"
+                  >
+                    Clear
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex justify-center gap-4">
+            <Button
+              onClick={handleTranslate}
+              disabled={!inputText.trim() || isTranslating}
+              className="gap-2"
+              size="lg"
+            >
+              {isTranslating ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Languages className="w-5 h-5" />
+              )}
+              {isTranslating ? 'Translating...' : 'Translate'}
+            </Button>
+            <Button
+              onClick={clearAll}
+              variant="default"
+              className="gap-2"
+              size="lg"
+            >
+              Clear All
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

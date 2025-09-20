@@ -1,0 +1,119 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { chatSessionCalls, ChatSession, CreateSessionRequest, UpdateSessionRequest, SendMessageRequest } from './calls';
+
+// Query keys
+export const chatSessionKeys = {
+  all: ['chat-sessions'] as const,
+  sessions: () => [...chatSessionKeys.all, 'sessions'] as const,
+  session: (id: string) => [...chatSessionKeys.all, 'session', id] as const,
+  messages: (id: string) => [...chatSessionKeys.all, 'messages', id] as const,
+};
+
+// Hook to get all chat sessions
+export const useChatSessions = () => {
+  return useQuery({
+    queryKey: chatSessionKeys.sessions(),
+    queryFn: chatSessionCalls.getSessions,
+    staleTime: 30 * 1000, // 30 seconds
+    gcTime: 5 * 60 * 1000, // 5 minutes
+  });
+};
+
+// Hook to get messages for a specific session
+export const useSessionMessages = (sessionId: string) => {
+  return useQuery({
+    queryKey: chatSessionKeys.messages(sessionId),
+    queryFn: () => chatSessionCalls.getSessionMessages(sessionId),
+    enabled: !!sessionId,
+    staleTime: 30 * 1000, // 30 seconds
+    gcTime: 5 * 60 * 1000, // 5 minutes
+  });
+};
+
+// Hook to create a new chat session
+export const useCreateSession = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (request: CreateSessionRequest) => chatSessionCalls.createSession(request),
+    onSuccess: () => {
+      // Invalidate and refetch sessions
+      queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
+    },
+  });
+};
+
+// Hook to update a chat session
+export const useUpdateSession = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ sessionId, request }: { sessionId: string; request: UpdateSessionRequest }) =>
+      chatSessionCalls.updateSession(sessionId, request),
+    onSuccess: (data, variables) => {
+      // Update the specific session in cache
+      queryClient.setQueryData(chatSessionKeys.session(variables.sessionId), data);
+      // Invalidate sessions list to refetch
+      queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
+    },
+  });
+};
+
+// Hook to delete a chat session
+export const useDeleteSession = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (sessionId: string) => chatSessionCalls.deleteSession(sessionId),
+    onSuccess: (_, sessionId) => {
+      // Remove from cache
+      queryClient.removeQueries({ queryKey: chatSessionKeys.session(sessionId) });
+      queryClient.removeQueries({ queryKey: chatSessionKeys.messages(sessionId) });
+      // Invalidate sessions list
+      queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
+    },
+  });
+};
+
+// Hook to archive a chat session
+export const useArchiveSession = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (sessionId: string) => chatSessionCalls.archiveSession(sessionId),
+    onSuccess: (_, sessionId) => {
+      // Update the session status in cache
+      queryClient.setQueryData(chatSessionKeys.session(sessionId), (old: any) => {
+        if (old?.data) {
+          return {
+            ...old,
+            data: { ...old.data, status: 'archived' }
+          };
+        }
+        return old;
+      });
+      // Invalidate sessions list
+      queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
+    },
+  });
+};
+
+// Hook to send a message
+export const useSendMessage = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (request: SendMessageRequest) => chatSessionCalls.sendMessage(request),
+    onSuccess: (data, variables) => {
+      // If this is a new session, invalidate sessions list
+      if (!variables.sessionId) {
+        queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
+      }
+      
+      // Invalidate messages for the session
+      if (data.data.sessionId) {
+        queryClient.invalidateQueries({ queryKey: chatSessionKeys.messages(data.data.sessionId) });
+      }
+    },
+  });
+};

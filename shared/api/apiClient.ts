@@ -56,6 +56,25 @@ export const API_ENDPOINTS = {
     CLEAR_HISTORY: '/api/v1/ai-chat/clear',
     SUGGESTIONS: '/api/v1/ai-chat/suggestions',
   },
+  CHAT_SESSIONS: {
+    SESSIONS: '/api/v1/chat-sessions/sessions',
+    CREATE_SESSION: '/api/v1/chat-sessions/sessions',
+    SESSION_MESSAGES: (sessionId: string) => `/api/v1/chat-sessions/sessions/${sessionId}/messages`,
+    UPDATE_SESSION: (sessionId: string) => `/api/v1/chat-sessions/sessions/${sessionId}`,
+    DELETE_SESSION: (sessionId: string) => `/api/v1/chat-sessions/sessions/${sessionId}`,
+    ARCHIVE_SESSION: (sessionId: string) => `/api/v1/chat-sessions/sessions/${sessionId}/archive`,
+  },
+  TRANSCRIPTION: {
+    AUDIO: '/api/v1/transcription/audio',
+    VIDEO: '/api/v1/transcription/video',
+    STATUS: (jobId: string) => `/api/v1/transcription/status/${jobId}`,
+  },
+  TRANSLATION: {
+    TRANSLATE: '/api/v1/translation/translate',
+    LANGUAGES: '/api/v1/translation/languages',
+    BATCH: '/api/v1/translation/batch',
+    DETECT: '/api/v1/translation/detect',
+  },
 } as const;
 
 // Create axios instance with default config

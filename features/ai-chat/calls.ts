@@ -7,6 +7,17 @@ export interface ChatMessage {
   content: string;
   timestamp: Date;
   documentIds?: string[];
+  sources?: Array<{
+    chunk_id: string;
+    doc_id: string;
+    original_file_name?: string;
+    text: string;
+    score: number;
+    page_number?: number;
+    section_title?: string;
+    clause_number?: string;
+    source_context?: string;
+  }>;
 }
 
 export interface ChatRequest {
@@ -26,7 +37,17 @@ export interface ChatResponse {
       outputTokens?: number;
       totalTokens?: number;
     };
-    sources?: string[];
+    sources?: Array<{
+      chunk_id: string;
+      doc_id: string;
+      original_file_name?: string;
+      text: string;
+      score: number;
+      page_number?: number;
+      section_title?: string;
+      clause_number?: string;
+      source_context?: string;
+    }>;
     confidence?: number;
   };
 }

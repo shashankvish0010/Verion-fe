@@ -23,10 +23,8 @@ export default function DashboardPage() {
       </div>
 
       {/* Content */}
-      <div className="max-w-6xl mx-auto px-6 md:px-8 pt-12 md:pt-16">
-        <div className="flex justify-center">
-          <CommandInterface />
-        </div>
+      <div className="w-full h-screen pt-16">
+        <CommandInterface />
       </div>
     </div>
   )

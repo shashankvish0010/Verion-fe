@@ -14,17 +14,41 @@ import {
   Upload,
   Sparkles,
   Bot,
-  User
+  User,
+  Send,
+  ArrowLeft
 } from "lucide-react";
 import { useChatHistory, useSendMessage, type ChatMessage } from "@/features/ai-chat";
+import ChatSidebar from "@/components/ChatSidebar";
+import { 
+  useSessionMessages,
+  useSendMessage as useSessionSendMessage,
+  useCreateSession
+} from "@/features/chat-sessions";
+import { useQueryClient } from "@tanstack/react-query";
 
 const CommandInterface = () => {
   const [prompt, setPrompt] = useState("");
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [hasMessages, setHasMessages] = useState(false);
   const router = useRouter();
-  const { data: chatHistoryData } = useChatHistory();
-  const sendMessage = useSendMessage();
+  const queryClient = useQueryClient();
+  
+  // Use session-based chat instead of the old chat history
+  const { data: messagesData, isLoading: messagesLoading } = useSessionMessages(currentSessionId || '');
+  const sendMessage = useSessionSendMessage();
+  const createSession = useCreateSession();
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const messages: ChatMessage[] = chatHistoryData?.data || [];
+  const messages = messagesData?.data || [];
+  
+  // Debug logging
+  console.log('Debug - Current state:', {
+    currentSessionId,
+    hasMessages,
+    messagesLength: messages.length,
+    messagesData: messagesData,
+    showChatView: currentSessionId || hasMessages
+  });
 
   const quickActions = [
     { 
@@ -62,30 +86,111 @@ const CommandInterface = () => {
       icon: Languages, 
       label: "Translate", 
       description: "Korean ↔ English translation",
-      color: "accent"
+      color: "accent",
+      href: "/translate"
     },
     { 
       icon: Mic, 
       label: "Transcribe Audio", 
       description: "Convert audio to text",
-      color: "secondary"
+      color: "secondary",
+      href: "/transcribe-audio"
     },
     { 
       icon: Video, 
       label: "Transcribe Video", 
       description: "Extract text from video files",
-      color: "secondary"
+      color: "secondary",
+      href: "/transcribe-video"
     },
   ];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prompt.trim()) return;
+    
+    console.log('Debug - Before submit:', {
+      currentSessionId,
+      hasMessages,
+      prompt
+    });
+    
+    // Test backend connectivity first
     try {
-      await sendMessage.mutateAsync({ message: prompt });
+      const healthCheck = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/health`);
+      console.log('Debug - Backend health check:', healthCheck.status);
+    } catch (healthErr) {
+      console.error('Debug - Backend not accessible:', healthErr);
+      alert('Backend server is not accessible. Please check if the server is running.');
+      return;
+    }
+    
+    try {
+      const response = await sendMessage.mutateAsync({ 
+        message: prompt,
+        sessionId: currentSessionId || undefined
+      });
+      
+      console.log('Debug - After submit response:', {
+        response: response.data,
+        currentSessionId,
+        hasMessages
+      });
+      
+      // If this was a new chat, navigate to the created session
+      if (!currentSessionId && response.data.sessionId) {
+        console.log('Debug - Creating new session, setting sessionId to:', response.data.sessionId);
+        setCurrentSessionId(response.data.sessionId);
+        setHasMessages(true);
+        
+        // Invalidate sessions list to show the new session
+        queryClient.invalidateQueries({ queryKey: ['chat-sessions', 'sessions'] });
+        // Invalidate messages for the new session
+        queryClient.invalidateQueries({ queryKey: ['chat-sessions', 'messages', response.data.sessionId] });
+      } else {
+        // For existing sessions, just set hasMessages
+        console.log('Debug - Existing session, setting hasMessages to true');
+        setHasMessages(true);
+      }
+      
       setPrompt("");
-    } catch (err) {
-      // error handled in hook
+    } catch (err: any) {
+      console.error('Debug - Submit error:', err);
+      
+      // Show user-friendly error message
+      if (err.code === 'ECONNABORTED') {
+        alert('Request timed out. The AI is taking longer than expected to respond. Please try again.');
+      } else if (err.response?.status === 401) {
+        alert('Authentication failed. Please log in again.');
+      } else {
+        alert('Failed to send message. Please try again.');
+      }
+    }
+  };
+
+  const handleBackToDashboard = () => {
+    setCurrentSessionId(null);
+    setHasMessages(false);
+    setPrompt('');
+    // Clear messages by invalidating the query
+    queryClient.removeQueries({ queryKey: ['chat-sessions', 'messages', ''] });
+  };
+
+  const handleNewChat = () => {
+    setCurrentSessionId(null);
+    setHasMessages(false);
+    setPrompt('');
+    // Don't create session immediately - wait for first message
+  };
+
+  const handleSessionSelect = (sessionId: string | null) => {
+    setCurrentSessionId(sessionId);
+    setHasMessages(!!sessionId); // Set hasMessages to true if selecting a session
+    setPrompt('');
+    
+    // If selecting a session, invalidate messages to load them
+    if (sessionId) {
+      queryClient.invalidateQueries({ queryKey: ['chat-sessions', 'messages', sessionId] });
     }
   };
 
@@ -97,17 +202,194 @@ const CommandInterface = () => {
     scrollToBottom();
   }, [messages]);
 
+  // Auto-set hasMessages when messages are loaded
+  useEffect(() => {
+    if (messages.length > 0 && !hasMessages) {
+      console.log('Debug - Auto-setting hasMessages to true because messages exist');
+      setHasMessages(true);
+    }
+  }, [messages.length, hasMessages]);
+
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-10">
+    <div className="w-full h-full flex">
+      {/* Sidebar - Always Visible */}
+      <div className="w-80 flex-shrink-0 h-full">
+        <ChatSidebar
+          currentSessionId={currentSessionId || undefined}
+          onSessionSelect={handleSessionSelect}
+          onNewChat={handleNewChat}
+        />
+      </div>
+      
       {/* Main Command Interface */}
-      <div className="command-interface rounded-2xl p-8 flex flex-col overflow-hidden max-h-[80vh]">
+      <div className="flex-1 h-full flex flex-col p-6">
+        {currentSessionId || hasMessages || messages.length > 0 ? (
+          /* Chat View - Full Height */
+          <div className="flex flex-col h-full">
+            {/* Header */}
+            <div className="flex-shrink-0 p-4 border-b border-border/30">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <img 
+                    src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg" 
+                    alt="K&B Legal AI Logo"
+                    className="w-8 h-8 object-contain"
+                  />
+                  <div>
+                    <h1 className="text-lg font-semibold text-foreground">Legal AI Assistant</h1>
+                    <p className="text-xs text-muted-foreground">Active conversation</p>
+                  </div>
+                </div>
+                <Button
+                  variant="glass"
+                  size="sm"
+                  onClick={handleBackToDashboard}
+                  className="gap-2"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Back to Dashboard
+                </Button>
+              </div>
+            </div>
+
+            {/* Messages Area */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-6">
+              {messages.map((message: any) => (
+                <div
+                  key={message.id}
+                  className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div className={`flex items-start space-x-4 max-w-[85%] ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      message.type === 'user' 
+                        ? 'bg-primary' 
+                        : 'bg-secondary'
+                    }`}>
+                      {message.type === 'user' ? (
+                        <User className="h-4 w-4 text-primary-foreground" />
+                      ) : (
+                        <Bot className="h-4 w-4 text-secondary-foreground" />
+                      )}
+                    </div>
+                    <div className={`rounded-xl px-4 py-3 shadow-sm ${
+                      message.type === 'user'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-card text-foreground border border-border/60'
+                    }`}>
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                      
+                      {/* Display source clauses for assistant messages */}
+                      {message.type === 'assistant' && message.sources && message.sources.length > 0 && (
+                        <div className="mt-4 pt-4 border-t border-border/30">
+                          <div className="flex items-center gap-2 mb-3">
+                            <FileText className="w-4 h-4 text-muted-foreground" />
+                            <span className="text-xs font-medium text-muted-foreground">Source Documents</span>
+                          </div>
+                          <div className="space-y-2">
+                            {message.sources.slice(0, 3).map((source: any, index: number) => (
+                              <div key={source.chunk_id} className="bg-muted/30 rounded-lg p-3 text-xs">
+                                <div className="flex items-start justify-between mb-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-medium text-foreground">
+                                      {source.section_title || `Section ${index + 1}`}
+                                    </span>
+                                    {source.page_number && (
+                                      <span className="text-muted-foreground">Page {source.page_number}</span>
+                                    )}
+                                  </div>
+                                  <span className="text-muted-foreground">
+                                    {Math.round(source.score * 100)}% match
+                                  </span>
+                                </div>
+                                {source.original_file_name && (
+                                  <div className="mb-2 text-xs text-blue-600 font-medium">
+                                    📄 {source.original_file_name}
+                                  </div>
+                                )}
+                                <p className="text-muted-foreground leading-relaxed">
+                                  {source.text.substring(0, 200)}...
+                                </p>
+                              </div>
+                            ))}
+                            {message.sources.length > 3 && (
+                              <div className="text-xs text-muted-foreground text-center">
+                                +{message.sources.length - 3} more sources
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              {/* Loading indicator */}
+              {sendMessage.isPending && (
+                <div className="flex justify-start">
+                  <div className="flex items-start space-x-4">
+                    <div className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center">
+                      <Bot className="h-4 w-4 text-secondary-foreground" />
+                    </div>
+                    <div className="bg-card rounded-xl px-4 py-3 border border-border/60">
+                      <div className="flex space-x-1">
+                        <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce"></div>
+                        <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
+                        <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+
+            {/* Input Area */}
+            <div className="flex-shrink-0 border-t border-border/30 p-4">
+              <form onSubmit={handleSubmit} className="relative">
+                <div className="flex items-end space-x-2">
+                  <div className="flex-1">
+                    <Input
+                      value={prompt}
+                      onChange={(e) => setPrompt(e.target.value)}
+                      placeholder="Ask me to analyze documents, draft legal content, or find specific information..."
+                      className="min-h-[44px] pr-12 resize-none"
+                      disabled={sendMessage.isPending}
+                    />
+                  </div>
+                   <Button 
+                     type="submit"
+                     size="sm"
+                     disabled={!prompt.trim() || sendMessage.isPending}
+                     className="h-11 px-4"
+                   >
+                     {sendMessage.isPending ? (
+                       <div className="flex space-x-1">
+                         <div className="w-2 h-2 bg-current rounded-full animate-bounce"></div>
+                         <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
+                         <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
+                       </div>
+                     ) : (
+                       <Send className="w-4 h-4" />
+                     )}
+                   </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : (
+          /* Welcome View - Original Command Interface */
+          <div className="command-interface rounded-2xl p-8 flex flex-col overflow-hidden h-full">
         <div className="space-y-6 flex-shrink-0">
           <div className="text-center space-y-4">
+                <div className="flex items-center justify-center">
             <img 
               src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg" 
               alt="K&B Legal AI Logo"
-              className="w-16 h-16 mx-auto object-contain"
+                    className="w-16 h-16 object-contain"
             />
+                </div>
             <h2 className="text-2xl font-semibold text-foreground">Legal AI Command Center</h2>
             <p className="text-sm text-muted-foreground">Process, analyze, and work with your legal documents using AI</p>
           </div>
@@ -120,22 +402,30 @@ const CommandInterface = () => {
                 placeholder="Ask me to analyze documents, draft legal content, or find specific information..."
                 className="w-full h-14 px-6 pr-16 text-base bg-card/60 backdrop-blur-xl border border-border/60 focus:border-primary/60 rounded-xl text-foreground placeholder:text-muted-foreground"
               />
-              <Button 
-                type="submit"
-                size="sm"
-                variant="hero"
-                className="absolute right-2 top-2 h-10"
-                disabled={!prompt.trim() || sendMessage.isPending}
-              >
-                <Sparkles className="w-4 h-4" />
-              </Button>
+               <Button 
+                 type="submit"
+                 size="sm"
+                 variant="hero"
+                 className="absolute right-2 top-2 h-10"
+                 disabled={!prompt.trim() || sendMessage.isPending}
+               >
+                 {sendMessage.isPending ? (
+                   <div className="flex space-x-1">
+                     <div className="w-2 h-2 bg-current rounded-full animate-bounce"></div>
+                     <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
+                     <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
+                   </div>
+                 ) : (
+                   <Sparkles className="w-4 h-4" />
+                 )}
+               </Button>
             </div>
           </form>
         </div>
 
         {/* Chat area inside the command center */}
         <div className="mt-6 flex-1 overflow-y-auto space-y-8 py-2 pr-2">
-          {messages.map((message: ChatMessage) => (
+              {messages.map((message: any) => (
             <div
               key={message.id}
               className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -152,13 +442,68 @@ const CommandInterface = () => {
                     <Bot className="h-5 w-5 text-secondary-foreground" />
                   )}
                 </div>
-                <div className={`rounded-xl px-6 py-4 shadow-elegant ${
-                  message.type === 'user'
-                    ? 'bg-primary/20 text-foreground border border-primary/30'
-                    : 'bg-card text-foreground border border-border/60'
-                }`}>
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
-                </div>
+              <div className={`rounded-xl px-6 py-4 shadow-elegant ${
+                message.type === 'user'
+                  ? 'bg-primary/20 text-foreground border border-primary/30'
+                  : 'bg-card text-foreground border border-border/60'
+              }`}>
+                <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                
+                {/* Display source clauses for assistant messages */}
+                {message.type === 'assistant' && message.sources && message.sources.length > 0 && (
+                  <div className="mt-4 pt-4 border-t border-border/30">
+                    <div className="flex items-center gap-2 mb-3">
+                      <FileText className="w-4 h-4 text-muted-foreground" />
+                      <span className="text-xs font-medium text-muted-foreground">Source Clauses</span>
+                    </div>
+                    <div className="space-y-2">
+                            {message.sources.slice(0, 3).map((source: any, index: number) => (
+                        <div key={source.chunk_id} className="bg-muted/30 rounded-lg p-3 text-xs">
+                          <div className="flex items-start justify-between mb-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-foreground">
+                                {source.section_title || `Clause ${source.clause_number || index + 1}`}
+                              </span>
+                              {source.page_number && (
+                                <span className="text-muted-foreground">Page {source.page_number}</span>
+                              )}
+                            </div>
+                            <span className="text-muted-foreground">
+                              {Math.round(source.score * 100)}% match
+                            </span>
+                          </div>
+                          {source.original_file_name && (
+                            <div 
+                              className="mb-2 text-xs text-blue-600 font-medium cursor-pointer hover:text-blue-800 hover:underline transition-colors"
+                              onClick={() => {
+                                // You can implement file opening logic here
+                                console.log('File clicked:', source.original_file_name, 'Doc ID:', source.doc_id);
+                                // For now, just log - you can add file opening functionality later
+                              }}
+                              title={`Click to view file: ${source.original_file_name}`}
+                            >
+                              📄 {source.original_file_name}
+                            </div>
+                          )}
+                          <p className="text-muted-foreground leading-relaxed line-clamp-2">
+                            {source.text.substring(0, 200)}...
+                          </p>
+                          {source.source_context && (
+                            <div className="mt-2 text-xs text-muted-foreground">
+                              {source.source_context}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      {message.sources.length > 3 && (
+                        <div className="text-xs text-muted-foreground text-center">
+                          +{message.sources.length - 3} more sources
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
               </div>
             </div>
           ))}
@@ -182,11 +527,10 @@ const CommandInterface = () => {
           )}
 
           <div ref={messagesEndRef} />
-        </div>
       </div>
 
       {/* Quick Actions Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
         {quickActions.map((action, index) => {
           const Icon = action.icon;
           return (
@@ -208,6 +552,9 @@ const CommandInterface = () => {
             </Button>
           );
         })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

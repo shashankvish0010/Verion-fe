@@ -53,6 +53,7 @@ export const useSendMessage = () => {
         type: 'assistant',
         content: data.data.response,
         timestamp: new Date(),
+        sources: data.data.sources,
       };
 
       console.log('💬 Adding messages to chat history:', {
