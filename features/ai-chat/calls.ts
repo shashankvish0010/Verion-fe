@@ -11,6 +11,8 @@ export interface ChatMessage {
     chunk_id: string;
     doc_id: string;
     original_file_name?: string;
+    s3_url?: string;
+    s3_key?: string;
     text: string;
     score: number;
     page_number?: number;
@@ -41,6 +43,8 @@ export interface ChatResponse {
       chunk_id: string;
       doc_id: string;
       original_file_name?: string;
+      s3_url?: string;
+      s3_key?: string;
       text: string;
       score: number;
       page_number?: number;
@@ -81,6 +85,12 @@ export const aiChatCalls = {
   // Get chat suggestions
   getSuggestions: async (): Promise<{ success: boolean; data: string[] }> => {
     const response = await apiClient.get(API_ENDPOINTS.AI_CHAT.SUGGESTIONS);
+    return response.data;
+  },
+
+  // Generate download URL for a file
+  getDownloadUrl: async (s3Key: string, expiresIn = 3600): Promise<{ success: boolean; data: { downloadUrl: string; s3Key: string; expiresIn: number } }> => {
+    const response = await apiClient.post('/documents/download-url', { s3Key, expiresIn });
     return response.data;
   },
 }; 

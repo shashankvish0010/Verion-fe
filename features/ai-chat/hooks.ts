@@ -124,4 +124,30 @@ export const useChatSuggestions = () => {
     gcTime: 20 * 60 * 1000, // 20 minutes
     retry: 2,
   });
+};
+
+// Hook to download files
+export const useDownloadFile = () => {
+  return useMutation({
+    mutationFn: async ({ s3Key, fileName }: { s3Key: string; fileName?: string }) => {
+      const response = await aiChatCalls.getDownloadUrl(s3Key);
+      return { ...response.data, fileName: fileName || s3Key.split('/').pop() || 'download' };
+    },
+    onSuccess: (data) => {
+      // Create a temporary link and trigger download
+      const link = document.createElement('a');
+      link.href = data.downloadUrl;
+      link.download = data.fileName || 'download';
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      toast.success('File download started');
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.message || 'Failed to download file';
+      toast.error(errorMessage);
+    },
+  });
 }; 

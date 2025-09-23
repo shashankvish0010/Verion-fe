@@ -18,7 +18,7 @@ import {
   Send,
   ArrowLeft
 } from "lucide-react";
-import { useChatHistory, useSendMessage, type ChatMessage } from "@/features/ai-chat";
+import { useChatHistory, useSendMessage, useDownloadFile, type ChatMessage } from "@/features/ai-chat";
 import ChatSidebar from "@/components/ChatSidebar";
 import { 
   useSessionMessages,
@@ -38,6 +38,7 @@ const CommandInterface = () => {
   const { data: messagesData, isLoading: messagesLoading } = useSessionMessages(currentSessionId || '');
   const sendMessage = useSessionSendMessage();
   const createSession = useCreateSession();
+  const downloadFile = useDownloadFile();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messages = messagesData?.data || [];
   
@@ -301,11 +302,26 @@ const CommandInterface = () => {
                                     {Math.round(source.score * 100)}% match
                                   </span>
                                 </div>
-                                {source.original_file_name && (
-                                  <div className="mb-2 text-xs text-blue-600 font-medium">
-                                    📄 {source.original_file_name}
-                                  </div>
-                                )}
+                          {source.original_file_name && (
+                            <div className="mb-2 flex items-center justify-between">
+                              <div className="text-xs text-blue-600 font-medium">
+                                📄 {source.original_file_name}
+                              </div>
+                              {source.s3_key && (
+                                <button
+                                  onClick={() => downloadFile.mutate({ 
+                                    s3Key: source.s3_key!, 
+                                    fileName: source.original_file_name 
+                                  })}
+                                  disabled={downloadFile.isPending}
+                                  className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors disabled:opacity-50"
+                                  title="Download file"
+                                >
+                                  {downloadFile.isPending ? '⏳' : '⬇️'} Download
+                                </button>
+                              )}
+                            </div>
+                          )}
                                 <p className="text-muted-foreground leading-relaxed">
                                   {source.text.substring(0, 200)}...
                                 </p>
@@ -473,16 +489,23 @@ const CommandInterface = () => {
                             </span>
                           </div>
                           {source.original_file_name && (
-                            <div 
-                              className="mb-2 text-xs text-blue-600 font-medium cursor-pointer hover:text-blue-800 hover:underline transition-colors"
-                              onClick={() => {
-                                // You can implement file opening logic here
-                                console.log('File clicked:', source.original_file_name, 'Doc ID:', source.doc_id);
-                                // For now, just log - you can add file opening functionality later
-                              }}
-                              title={`Click to view file: ${source.original_file_name}`}
-                            >
-                              📄 {source.original_file_name}
+                            <div className="mb-2 flex items-center justify-between">
+                              <div className="text-xs text-blue-600 font-medium">
+                                📄 {source.original_file_name}
+                              </div>
+                              {source.s3_key && (
+                                <button
+                                  onClick={() => downloadFile.mutate({ 
+                                    s3Key: source.s3_key!, 
+                                    fileName: source.original_file_name 
+                                  })}
+                                  disabled={downloadFile.isPending}
+                                  className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors disabled:opacity-50"
+                                  title="Download file"
+                                >
+                                  {downloadFile.isPending ? '⏳' : '⬇️'} Download
+                                </button>
+                              )}
                             </div>
                           )}
                           <p className="text-muted-foreground leading-relaxed line-clamp-2">
