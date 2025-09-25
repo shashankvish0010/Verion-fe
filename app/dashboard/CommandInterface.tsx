@@ -212,9 +212,16 @@ const CommandInterface = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  // Only auto-scroll when new messages are added, not on initial load
   useEffect(() => {
+    // Only scroll if we have messages and we're in chat view
+    if (messages.length > 0 && (currentSessionId || hasMessages)) {
+      // Add a small delay to ensure DOM is updated
+      setTimeout(() => {
     scrollToBottom();
-  }, [messages]);
+      }, 100);
+    }
+  }, [messages.length, currentSessionId, hasMessages]);
 
   // Auto-set hasMessages when messages are loaded
   useEffect(() => {
@@ -225,9 +232,9 @@ const CommandInterface = () => {
   }, [messages.length, hasMessages]);
 
   return (
-    <div className="w-full h-full flex">
+    <div className="w-full min-h-screen flex">
       {/* Sidebar - Always Visible */}
-      <div className="w-80 flex-shrink-0 h-full">
+      <div className="w-80 flex-shrink-0 min-h-screen">
         <ChatSidebar
           currentSessionId={currentSessionId || undefined}
           onSessionSelect={handleSessionSelect}
@@ -236,7 +243,7 @@ const CommandInterface = () => {
       </div>
       
       {/* Main Command Interface */}
-      <div className="flex-1 h-full flex flex-col p-6">
+      <div className="flex-1 min-h-screen flex flex-col p-6">
         {currentSessionId || hasMessages || messages.length > 0 ? (
           /* Chat View - Full Height */
           <div className="flex flex-col h-full">
@@ -267,7 +274,7 @@ const CommandInterface = () => {
             </div>
 
             {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-6">
+            <div className="flex-1 overflow-y-auto p-4 space-y-6 min-h-0">
               {messages.map((message: any) => (
                 <div
                   key={message.id}
@@ -376,17 +383,17 @@ const CommandInterface = () => {
                                           📄 {fileSource.original_file_name}
                               </div>
                                         {fileSource.s3_url && (
-                                          <button
+                                <button
                                             onClick={() => downloadFileFromS3(
                                               fileSource.s3_url!, 
                                               fileSource.original_file_name || 'download'
                                             )}
                                             className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors"
-                                            title="Download file"
-                                          >
+                                  title="Download file"
+                                >
                                             ⬇️ Download
-                                          </button>
-                                        )}
+                                </button>
+                              )}
                             </div>
                           )}
                                     
@@ -470,7 +477,7 @@ const CommandInterface = () => {
           </div>
         ) : (
           /* Welcome View - Original Command Interface */
-          <div className="command-interface rounded-2xl p-8 flex flex-col overflow-hidden h-full">
+          <div className="command-interface rounded-2xl p-8 flex flex-col overflow-hidden h-max">
         <div className="space-y-6 flex-shrink-0">
           <div className="text-center space-y-4">
                 <div className="flex items-center justify-center">
@@ -514,116 +521,7 @@ const CommandInterface = () => {
         </div>
 
         {/* Chat area inside the command center */}
-        <div className="mt-6 flex-1 overflow-y-auto space-y-8 py-2 pr-2">
-              {messages.map((message: any) => (
-            <div
-              key={message.id}
-              className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
-              <div className={`flex items-start space-x-4 max-w-[85%] ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
-                  message.type === 'user' 
-                    ? 'bg-primary' 
-                    : 'bg-secondary'
-                }`}>
-                  {message.type === 'user' ? (
-                    <User className="h-5 w-5 text-primary-foreground" />
-                  ) : (
-                    <Bot className="h-5 w-5 text-secondary-foreground" />
-                  )}
-                </div>
-              <div className={`rounded-xl px-6 py-4 shadow-elegant ${
-                message.type === 'user'
-                  ? 'bg-primary/20 text-foreground border border-primary/30'
-                  : 'bg-card text-foreground border border-border/60'
-              }`}>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
-                
-                {/* Display source clauses for assistant messages */}
-                {message.type === 'assistant' && message.sources && message.sources.length > 0 && (
-                  <div className="mt-4 pt-4 border-t border-border/30">
-                    <div className="flex items-center gap-2 mb-3">
-                      <FileText className="w-4 h-4 text-muted-foreground" />
-                      <span className="text-xs font-medium text-muted-foreground">Source Clauses</span>
-                    </div>
-                    <div className="space-y-2">
-                            {message.sources.slice(0, 3).map((source: any, index: number) => (
-                        <div key={source.chunk_id} className="bg-muted/30 rounded-lg p-3 text-xs">
-                          <div className="flex items-start justify-between mb-2">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium text-foreground">
-                                {source.section_title || `Clause ${source.clause_number || index + 1}`}
-                              </span>
-                              {source.page_number && (
-                                <span className="text-muted-foreground">Page {source.page_number}</span>
-                              )}
-                            </div>
-                            <span className="text-muted-foreground">
-                              {Math.round(source.score * 100)}% match
-                            </span>
-                          </div>
-                          {source.original_file_name && (
-                            <div className="mb-2 flex items-center justify-between">
-                              <div className="text-xs text-blue-600 font-medium">
-                                📄 {source.original_file_name}
-                              </div>
-                              {source.s3_url && (
-                                <button
-                                  onClick={() => downloadFileFromS3(
-                                    source.s3_url!, 
-                                    source.original_file_name || 'download'
-                                  )}
-                                  className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors"
-                                  title="Download file"
-                                >
-                                  ⬇️ Download
-                                </button>
-                              )}
-                            </div>
-                          )}
-                          <p className="text-muted-foreground leading-relaxed line-clamp-2">
-                            {source.text.substring(0, 200)}...
-                          </p>
-                          {source.source_context && (
-                            <div className="mt-2 text-xs text-muted-foreground">
-                              {source.source_context}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                      {message.sources.length > 3 && (
-                        <div className="text-xs text-muted-foreground text-center">
-                          +{message.sources.length - 3} more sources
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-              </div>
-            </div>
-          ))}
-
-          {/* Loading indicator */}
-          {sendMessage.isPending && (
-            <div className="flex justify-start">
-              <div className="flex items-start space-x-4">
-                <div className="w-10 h-10 bg-secondary rounded-full flex items-center justify-center">
-                  <Bot className="h-5 w-5 text-secondary-foreground" />
-                </div>
-                <div className="bg-card rounded-xl px-6 py-4 border border-border/60">
-                  <div className="flex space-x-1">
-                    <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce"></div>
-                    <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
-                    <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div ref={messagesEndRef} />
-      </div>
+       
 
       {/* Quick Actions Grid */}
             <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
