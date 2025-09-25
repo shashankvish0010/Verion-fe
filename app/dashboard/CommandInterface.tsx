@@ -18,7 +18,7 @@ import {
   Send,
   ArrowLeft
 } from "lucide-react";
-import { useChatHistory, useSendMessage, useDownloadFile, type ChatMessage } from "@/features/ai-chat";
+import { useChatHistory, useSendMessage, type ChatMessage } from "@/features/ai-chat";
 import ChatSidebar from "@/components/ChatSidebar";
 import { 
   useSessionMessages,
@@ -38,7 +38,20 @@ const CommandInterface = () => {
   const { data: messagesData, isLoading: messagesLoading } = useSessionMessages(currentSessionId || '');
   const sendMessage = useSessionSendMessage();
   const createSession = useCreateSession();
-  const downloadFile = useDownloadFile();
+  // Direct S3 download function
+  const downloadFileFromS3 = (s3Url: string, fileName: string) => {
+    try {
+      const link = document.createElement('a');
+      link.href = s3Url;
+      link.download = fileName;
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (error) {
+      console.error('Download failed:', error);
+    }
+  };
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messages = messagesData?.data || [];
   
@@ -287,46 +300,107 @@ const CommandInterface = () => {
                             <span className="text-xs font-medium text-muted-foreground">Source Documents</span>
                           </div>
                           <div className="space-y-2">
-                            {message.sources.slice(0, 3).map((source: any, index: number) => (
-                              <div key={source.chunk_id} className="bg-muted/30 rounded-lg p-3 text-xs">
+                            {(() => {
+                              // Parse source references from the LLM response text
+                              const parseSourceReferences = (text: string): number[] => {
+                                const references: number[] = [];
+                                // Match patterns like [#1], [#2], (Source: [#2], page 1), etc.
+                                const patterns = [
+                                  /\[#(\d+)\]/g,  // [#1], [#2], etc.
+                                  /\(Source:\s*\[#(\d+)\]/g,  // (Source: [#2]
+                                  /Source:\s*\[#(\d+)\]/g,  // Source: [#2]
+                                ];
+                                
+                                patterns.forEach(pattern => {
+                                  let match;
+                                  while ((match = pattern.exec(text)) !== null) {
+                                    const sourceNum = parseInt(match[1], 10);
+                                    if (!references.includes(sourceNum)) {
+                                      references.push(sourceNum);
+                                    }
+                                  }
+                                });
+                                
+                                return references.sort((a, b) => a - b);
+                              };
+
+                              // Get referenced source numbers from the response
+                              const referencedSources = parseSourceReferences(message.content);
+                              
+                              // Filter sources to only include referenced ones, or show all if no references found
+                              const sourcesToShow = referencedSources.length > 0 
+                                ? message.sources.filter((source: any, index: number) => referencedSources.includes(index + 1))
+                                : message.sources.slice(0, 3);
+
+                              // Group sources by file name
+                              const groupedSources = sourcesToShow.reduce((acc: any, source: any) => {
+                                const fileName = source.original_file_name || 'Unknown Document';
+                                if (!acc[fileName]) {
+                                  acc[fileName] = {
+                                    file: source,
+                                    sources: []
+                                  };
+                                }
+                                acc[fileName].sources.push(source);
+                                return acc;
+                              }, {});
+
+                              return Object.entries(groupedSources).map(([fileName, group]: [string, any]) => {
+                                const fileSource = group.file;
+                                const pages = group.sources
+                                  .map((s: any) => s.page_number)
+                                  .filter((page: number) => page !== null && page !== undefined)
+                                  .sort((a: number, b: number) => a - b);
+                                
+                                return (
+                                  <div key={fileName} className="bg-muted/30 rounded-lg p-3 text-xs">
                                 <div className="flex items-start justify-between mb-2">
                                   <div className="flex items-center gap-2">
                                     <span className="font-medium text-foreground">
-                                      {source.section_title || `Section ${index + 1}`}
+                                          {fileSource.section_title || `Section`}
+                                        </span>
+                                        {pages.length > 0 && (
+                                          <span className="text-muted-foreground">
+                                            Pages {pages.join(', ')}
                                     </span>
-                                    {source.page_number && (
-                                      <span className="text-muted-foreground">Page {source.page_number}</span>
                                     )}
                                   </div>
                                   <span className="text-muted-foreground">
-                                    {Math.round(source.score * 100)}% match
+                                        {Math.round(fileSource.score * 100)}% match
                                   </span>
                                 </div>
-                          {source.original_file_name && (
+                                    
+                                    {fileSource.original_file_name && (
                             <div className="mb-2 flex items-center justify-between">
                               <div className="text-xs text-blue-600 font-medium">
-                                📄 {source.original_file_name}
+                                          📄 {fileSource.original_file_name}
                               </div>
-                              {source.s3_key && (
-                                <button
-                                  onClick={() => downloadFile.mutate({ 
-                                    s3Key: source.s3_key!, 
-                                    fileName: source.original_file_name 
-                                  })}
-                                  disabled={downloadFile.isPending}
-                                  className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors disabled:opacity-50"
-                                  title="Download file"
-                                >
-                                  {downloadFile.isPending ? '⏳' : '⬇️'} Download
-                                </button>
-                              )}
+                                        {fileSource.s3_url && (
+                                          <button
+                                            onClick={() => downloadFileFromS3(
+                                              fileSource.s3_url!, 
+                                              fileSource.original_file_name || 'download'
+                                            )}
+                                            className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors"
+                                            title="Download file"
+                                          >
+                                            ⬇️ Download
+                                          </button>
+                                        )}
                             </div>
                           )}
-                                <p className="text-muted-foreground leading-relaxed">
+                                    
+                                    <div className="space-y-1">
+                                      {group.sources.map((source: any, index: number) => (
+                                        <p key={source.chunk_id} className="text-muted-foreground leading-relaxed">
                                   {source.text.substring(0, 200)}...
                                 </p>
+                                      ))}
+                                    </div>
                               </div>
-                            ))}
+                                );
+                              });
+                            })()}
                             {message.sources.length > 3 && (
                               <div className="text-xs text-muted-foreground text-center">
                                 +{message.sources.length - 3} more sources
@@ -493,17 +567,16 @@ const CommandInterface = () => {
                               <div className="text-xs text-blue-600 font-medium">
                                 📄 {source.original_file_name}
                               </div>
-                              {source.s3_key && (
+                              {source.s3_url && (
                                 <button
-                                  onClick={() => downloadFile.mutate({ 
-                                    s3Key: source.s3_key!, 
-                                    fileName: source.original_file_name 
-                                  })}
-                                  disabled={downloadFile.isPending}
-                                  className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors disabled:opacity-50"
+                                  onClick={() => downloadFileFromS3(
+                                    source.s3_url!, 
+                                    source.original_file_name || 'download'
+                                  )}
+                                  className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors"
                                   title="Download file"
                                 >
-                                  {downloadFile.isPending ? '⏳' : '⬇️'} Download
+                                  ⬇️ Download
                                 </button>
                               )}
                             </div>
