@@ -16,9 +16,12 @@ import {
   Bot,
   User,
   Send,
-  ArrowLeft
+  ArrowLeft,
+  FileBarChart,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
-import { useChatHistory, useSendMessage, type ChatMessage } from "@/features/ai-chat";
+import { useChatHistory, useSendMessage, type ChatMessage, useDownloadFile, useSummarizeDocument } from "@/features/ai-chat";
 import ChatSidebar from "@/components/ChatSidebar";
 import { 
   useSessionMessages,
@@ -26,11 +29,15 @@ import {
   useCreateSession
 } from "@/features/chat-sessions";
 import { useQueryClient } from "@tanstack/react-query";
+import { extractS3KeyFromUrl, getFilenameFromS3Key } from "@/lib/s3-utils";
 
 const CommandInterface = () => {
   const [prompt, setPrompt] = useState("");
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [hasMessages, setHasMessages] = useState(false);
+  const [expandedSources, setExpandedSources] = useState<{ [messageId: string]: boolean }>({});
+  const [documentSummaries, setDocumentSummaries] = useState<{ [s3Key: string]: string }>({});
+  const [processingDocuments, setProcessingDocuments] = useState<{ [s3Key: string]: boolean }>({});
   const router = useRouter();
   const queryClient = useQueryClient();
   
@@ -38,18 +45,84 @@ const CommandInterface = () => {
   const { data: messagesData, isLoading: messagesLoading } = useSessionMessages(currentSessionId || '');
   const sendMessage = useSessionSendMessage();
   const createSession = useCreateSession();
-  // Direct S3 download function
-  const downloadFileFromS3 = (s3Url: string, fileName: string) => {
+  const downloadFile = useDownloadFile();
+  const summarizeDocument = useSummarizeDocument();
+
+  // Enhanced download function using presigned URLs
+  const handleDownloadFile = async (s3Url: string, fileName: string) => {
+    const s3Key = extractS3KeyFromUrl(s3Url);
+    
+    if (!s3Key) {
+      console.error('Could not extract S3 key from URL:', s3Url);
+      return;
+    }
+
     try {
-      const link = document.createElement('a');
-      link.href = s3Url;
-      link.download = fileName;
-      link.target = '_blank';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      await downloadFile.mutateAsync({ 
+        s3Key, 
+        fileName: fileName || getFilenameFromS3Key(s3Key) 
+      });
     } catch (error) {
       console.error('Download failed:', error);
+    }
+  };
+
+  // Toggle source expansion for a specific message
+  const toggleSourceExpansion = (messageId: string) => {
+    setExpandedSources(prev => ({
+      ...prev,
+      [messageId]: !prev[messageId]
+    }));
+  };
+
+  // Handle document summarization
+  const handleSummarizeDocument = async (s3Url: string, fileName: string) => {
+    const s3Key = extractS3KeyFromUrl(s3Url);
+    
+    if (!s3Key) {
+      console.error('Could not extract S3 key from URL:', s3Url);
+      return;
+    }
+
+    // Check if we already have a summary for this document
+    if (documentSummaries[s3Key]) {
+      // Show existing summary in a modal or expandable section
+      console.log('Summary already exists for this document');
+      return;
+    }
+
+    // Check if this document is already being processed
+    if (processingDocuments[s3Key]) {
+      console.log('Document is already being processed');
+      return;
+    }
+
+    try {
+      // Mark this document as being processed
+      setProcessingDocuments(prev => ({
+        ...prev,
+        [s3Key]: true
+      }));
+
+      // Call the summarization API
+      const result = await summarizeDocument.mutateAsync({ 
+        s3Key, 
+        fileName 
+      });
+      
+      // Store the summary in state
+      setDocumentSummaries(prev => ({
+        ...prev,
+        [s3Key]: result.summary
+      }));
+    } catch (error) {
+      console.error('Summarization failed:', error);
+    } finally {
+      // Mark this document as no longer being processed
+      setProcessingDocuments(prev => ({
+        ...prev,
+        [s3Key]: false
+      }));
     }
   };
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -233,8 +306,8 @@ const CommandInterface = () => {
 
   return (
     <div className="w-full min-h-screen flex">
-      {/* Sidebar - Always Visible */}
-      <div className="w-80 flex-shrink-0 min-h-screen">
+      {/* Sidebar - Always Visible and Sticky */}
+      <div className="w-80 flex-shrink-0 h-screen sticky top-0">
         <ChatSidebar
           currentSessionId={currentSessionId || undefined}
           onSessionSelect={handleSessionSelect}
@@ -308,36 +381,16 @@ const CommandInterface = () => {
                           </div>
                           <div className="space-y-2">
                             {(() => {
-                              // Parse source references from the LLM response text
-                              const parseSourceReferences = (text: string): number[] => {
-                                const references: number[] = [];
-                                // Match patterns like [#1], [#2], (Source: [#2], page 1), etc.
-                                const patterns = [
-                                  /\[#(\d+)\]/g,  // [#1], [#2], etc.
-                                  /\(Source:\s*\[#(\d+)\]/g,  // (Source: [#2]
-                                  /Source:\s*\[#(\d+)\]/g,  // Source: [#2]
-                                ];
-                                
-                                patterns.forEach(pattern => {
-                                  let match;
-                                  while ((match = pattern.exec(text)) !== null) {
-                                    const sourceNum = parseInt(match[1], 10);
-                                    if (!references.includes(sourceNum)) {
-                                      references.push(sourceNum);
-                                    }
-                                  }
-                                });
-                                
-                                return references.sort((a, b) => a - b);
-                              };
-
-                              // Get referenced source numbers from the response
-                              const referencedSources = parseSourceReferences(message.content);
+                              // Check if sources are expanded for this message
+                              const isExpanded = expandedSources[message.id] || false;
                               
-                              // Filter sources to only include referenced ones, or show all if no references found
-                              const sourcesToShow = referencedSources.length > 0 
-                                ? message.sources.filter((source: any, index: number) => referencedSources.includes(index + 1))
-                                : message.sources.slice(0, 3);
+                              // Remove duplicate sources based on chunk_id and show all sources
+                              const uniqueSources = message.sources.filter((source: any, index: number, self: any[]) => 
+                                index === self.findIndex((s: any) => s.chunk_id === source.chunk_id)
+                              );
+                              
+                              // Show all sources if expanded, otherwise show first 3
+                              const sourcesToShow = isExpanded ? uniqueSources : uniqueSources.slice(0, 3);
 
                               // Group sources by file name
                               const groupedSources = sourcesToShow.reduce((acc: any, source: any) => {
@@ -383,17 +436,58 @@ const CommandInterface = () => {
                                           📄 {fileSource.original_file_name}
                               </div>
                                         {fileSource.s3_url && (
+                                <div className="flex items-center gap-2">
                                 <button
-                                            onClick={() => downloadFileFromS3(
+                                            onClick={() => handleSummarizeDocument(
                                               fileSource.s3_url!, 
                                               fileSource.original_file_name || 'download'
                                             )}
-                                            className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors"
-                                  title="Download file"
+                                            disabled={processingDocuments[extractS3KeyFromUrl(fileSource.s3_url!) || ''] || summarizeDocument.isPending}
+                                            className="text-xs text-green-600 hover:text-green-800 hover:underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                                  title={processingDocuments[extractS3KeyFromUrl(fileSource.s3_url!) || ''] ? "Processing document... This may take up to 5 minutes for large documents." : "Summarize document"}
                                 >
-                                            ⬇️ Download
+                                            <FileBarChart className="w-3 h-3" />
+                                            {processingDocuments[extractS3KeyFromUrl(fileSource.s3_url!) || ''] ? "⏳ Processing..." : "📊 Summarize"}
                                 </button>
+                                <button
+                                            onClick={() => handleDownloadFile(
+                                              fileSource.s3_url!, 
+                                              fileSource.original_file_name || 'download'
+                                            )}
+                                            disabled={downloadFile.isPending}
+                                            className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                  title={downloadFile.isPending ? "Generating download link..." : "Download file"}
+                                >
+                                            {downloadFile.isPending ? "⏳ Generating..." : "⬇️ Download"}
+                                </button>
+                                </div>
                               )}
+                            </div>
+                          )}
+                                    
+                                    {/* Document Summary */}
+                                    {fileSource.s3_url && documentSummaries[extractS3KeyFromUrl(fileSource.s3_url) || ''] && (
+                                      <div className="mb-3 p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                                        <div className="flex items-center gap-2 mb-2">
+                                          <FileBarChart className="w-4 h-4 text-green-600" />
+                                          <span className="text-sm font-medium text-green-800 dark:text-green-200">Document Summary</span>
+                                        </div>
+                                        <p className="text-sm text-green-700 dark:text-green-300 leading-relaxed">
+                                          {documentSummaries[extractS3KeyFromUrl(fileSource.s3_url) || '']}
+                                        </p>
+                                      </div>
+                                    )}
+
+                                    {/* Processing Indicator */}
+                                    {fileSource.s3_url && processingDocuments[extractS3KeyFromUrl(fileSource.s3_url) || ''] && (
+                                      <div className="mb-3 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+                                        <div className="flex items-center gap-2 mb-2">
+                                          <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                                          <span className="text-sm font-medium text-blue-800 dark:text-blue-200">Processing Document</span>
+                                        </div>
+                                        <p className="text-sm text-blue-700 dark:text-blue-300 leading-relaxed">
+                                          Extracting text and generating summary... This may take a few minutes for large documents.
+                                        </p>
                             </div>
                           )}
                                     
@@ -408,11 +502,41 @@ const CommandInterface = () => {
                                 );
                               });
                             })()}
-                            {message.sources.length > 3 && (
-                              <div className="text-xs text-muted-foreground text-center">
-                                +{message.sources.length - 3} more sources
-                              </div>
-                            )}
+                            {(() => {
+                              // Calculate unique sources count for this message
+                              const uniqueSources = message.sources.filter((source: any, index: number, self: any[]) => 
+                                index === self.findIndex((s: any) => s.chunk_id === source.chunk_id)
+                              );
+                              const isExpanded = expandedSources[message.id] || false;
+                              const hasMoreSources = uniqueSources.length > 3;
+                              
+                              if (!hasMoreSources) return null;
+                              
+                              return (
+                                <>
+                                  {!isExpanded && (
+                                    <button
+                                      onClick={() => toggleSourceExpansion(message.id)}
+                                      className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 py-2 px-3 rounded-md hover:bg-muted/50"
+                                      title="Click to show all sources"
+                                    >
+                                      <ChevronDown className="w-3 h-3" />
+                                      +{uniqueSources.length - 3} more sources
+                                    </button>
+                                  )}
+                                  {isExpanded && (
+                                    <button
+                                      onClick={() => toggleSourceExpansion(message.id)}
+                                      className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 py-2 px-3 rounded-md hover:bg-muted/50"
+                                      title="Click to hide additional sources"
+                                    >
+                                      <ChevronUp className="w-3 h-3" />
+                                      Show less
+                                    </button>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
                         </div>
                       )}

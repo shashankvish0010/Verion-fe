@@ -1,4 +1,4 @@
-import { aiChatClient, apiClient, API_ENDPOINTS } from '@/shared/api/apiClient';
+import { aiChatClient, apiClient, documentProcessingClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
 // Types and Interfaces
 export interface ChatMessage {
@@ -90,7 +90,13 @@ export const aiChatCalls = {
 
   // Generate download URL for a file
   getDownloadUrl: async (s3Key: string, expiresIn = 3600): Promise<{ success: boolean; data: { downloadUrl: string; s3Key: string; expiresIn: number } }> => {
-    const response = await apiClient.post('/documents/download-url', { s3Key, expiresIn });
+    const response = await apiClient.post('/api/v1/documents/download-url', { s3Key, expiresIn });
+    return response.data;
+  },
+
+  // Summarize a document
+  summarizeDocument: async (s3Key: string, fileName?: string): Promise<{ success: boolean; data: { summary: string; fileName: string; originalLength: number; summaryLength: number; model: string; usage: any } }> => {
+    const response = await documentProcessingClient.post('/api/v1/documents/summarize', { s3Key, fileName });
     return response.data;
   },
 }; 

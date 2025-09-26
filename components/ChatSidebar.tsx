@@ -102,7 +102,7 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
   };
 
   return (
-    <div className="w-80 bg-muted/30 border-r border-border/30 flex flex-col h-full">
+    <div className="w-80 bg-muted/30 border-r border-border/30 flex flex-col h-screen">
       {/* Header */}
       <div className="p-4 border-b border-border/30">
         <Button 

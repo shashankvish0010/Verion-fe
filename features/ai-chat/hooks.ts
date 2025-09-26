@@ -150,4 +150,30 @@ export const useDownloadFile = () => {
       toast.error(errorMessage);
     },
   });
+};
+
+// Hook to summarize documents
+export const useSummarizeDocument = () => {
+  return useMutation({
+    mutationFn: async ({ s3Key, fileName }: { s3Key: string; fileName?: string }) => {
+      const response = await aiChatCalls.summarizeDocument(s3Key, fileName);
+      return response.data;
+    },
+    onSuccess: (data) => {
+      toast.success(`Document "${data.fileName}" summarized successfully (${data.summaryLength} characters)`);
+    },
+    onError: (error: any) => {
+      let errorMessage = 'Failed to summarize document';
+      
+      if (error.code === 'ECONNABORTED') {
+        errorMessage = 'Summarization timed out. The document might be too large or complex. Please try again.';
+      } else if (error.response?.data?.message) {
+        errorMessage = error.response.data.message;
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      toast.error(errorMessage);
+    },
+  });
 }; 

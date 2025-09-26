@@ -21,6 +21,12 @@ const AI_CHAT_CONFIG = {
   timeout: 60000, // 60 seconds for AI chat with RAG (embeddings + search + LLM)
 } as const;
 
+// Document processing configuration with extended timeout for summarization
+const DOCUMENT_PROCESSING_CONFIG = {
+  ...API_CONFIG,
+  timeout: 300000, // 5 minutes for document processing (text extraction + AI summarization)
+} as const;
+
 // API endpoints
 export const API_ENDPOINTS = {
   AUTH: {
@@ -199,6 +205,47 @@ const createAiChatClient = (): AxiosInstance => {
 }
 
 export const aiChatClient = createAiChatClient()
+
+// Create a separate client for document processing with extended timeout
+const createDocumentProcessingClient = (): AxiosInstance => {
+  const client = axios.create(DOCUMENT_PROCESSING_CONFIG)
+
+  // Add auth token to requests
+  client.interceptors.request.use(
+    (config: InternalAxiosRequestConfig) => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`
+      }
+      return config
+    },
+    (error) => {
+      return Promise.reject(error)
+    }
+  )
+
+  // Handle auth errors and responses
+  client.interceptors.response.use(
+    (response: AxiosResponse) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        // Token expired or invalid
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('token')
+          localStorage.removeItem('user')
+          if (window.location.pathname !== '/') {
+            window.location.href = '/'
+          }
+        }
+      }
+      return Promise.reject(error)
+    }
+  )
+
+  return client
+}
+
+export const documentProcessingClient = createDocumentProcessingClient()
 
 // Helper functions
 export const handleApiError = (error: any): string => {
