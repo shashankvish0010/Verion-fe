@@ -1,4 +1,4 @@
-import { apiClient, uploadClient, API_ENDPOINTS } from '@/shared/api/apiClient';
+import { apiClient, uploadClient, documentProcessingClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
 // Types and Interfaces
 export interface DocumentFile {
@@ -90,6 +90,43 @@ export const documentCalls = {
   // Get document analysis
   getDocumentAnalysis: async (documentId: string): Promise<any> => {
     const response = await apiClient.get(API_ENDPOINTS.DOCUMENTS.ANALYSIS(documentId));
+    return response.data;
+  },
+
+  // Draft a new document
+  draftDocument: async (draftRequest: {
+    s3Urls: string[];
+    context: string;
+    instructions: string;
+    documentType?: string;
+    outputFormat?: 'markdown' | 'html' | 'text';
+    includeReferences?: boolean;
+  }): Promise<any> => {
+    const response = await documentProcessingClient.post(API_ENDPOINTS.DOCUMENTS.DRAFT, draftRequest);
+    return response.data;
+  },
+
+  // Redraft an existing document
+  redraftDocument: async (redraftRequest: {
+    originalDocumentS3Key: string;
+    referenceS3Urls?: string[];
+    context: string;
+    instructions: string;
+    documentType?: string;
+    outputFormat?: 'markdown' | 'html' | 'text';
+    includeReferences?: boolean;
+    preserveStructure?: boolean;
+  }): Promise<any> => {
+    const response = await documentProcessingClient.post(API_ENDPOINTS.DOCUMENTS.REDRAFT, redraftRequest);
+    return response.data;
+  },
+
+  // Summarize a document
+  summarizeDocument: async (summarizeRequest: {
+    s3Key: string;
+    fileName?: string;
+  }): Promise<any> => {
+    const response = await documentProcessingClient.post(API_ENDPOINTS.DOCUMENTS.SUMMARIZE, summarizeRequest);
     return response.data;
   },
 }; 

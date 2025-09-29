@@ -1,8 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, FileText } from "lucide-react";
 import k3Logo from "@/assets/k3-logo.png";
+import { useRouter } from "next/navigation";
 
 const HeroSection = () => {
+  const router = useRouter();
+
   return (
     <div className="relative min-h-screen flex items-center overflow-hidden">
       {/* Background with subtle gradient */}
@@ -37,6 +40,15 @@ const HeroSection = () => {
               <Button variant="hero" size="lg" className="text-lg px-8 py-4">
                 Get Started
                 <ArrowRight className="w-5 h-5" />
+              </Button>
+              <Button 
+                variant="glass" 
+                size="lg" 
+                className="text-lg px-8 py-4"
+                onClick={() => router.push('/draft-document')}
+              >
+                <FileText className="w-5 h-5 mr-2" />
+                Draft Legal Documents
               </Button>
               <Button variant="glass" size="lg" className="text-lg px-8 py-4">
                 Watch Demo

@@ -101,6 +101,54 @@ export const useDocumentAnalysis = (documentId: string) => {
     gcTime: 20 * 60 * 1000, // 20 minutes
     retry: 2,
   });
+};
+
+// Hook to draft a document
+export const useDraftDocument = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: documentCalls.draftDocument,
+    onSuccess: (data) => {
+      toast.success('Document drafted successfully');
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.message || 'Failed to draft document';
+      toast.error(errorMessage);
+    },
+  });
+};
+
+// Hook to redraft a document
+export const useRedraftDocument = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: documentCalls.redraftDocument,
+    onSuccess: (data) => {
+      toast.success('Document redrafted successfully');
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.message || 'Failed to redraft document';
+      toast.error(errorMessage);
+    },
+  });
+};
+
+// Hook to summarize a document
+export const useSummarizeDocument = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: documentCalls.summarizeDocument,
+    onSuccess: (data) => {
+      toast.success('Document summarized successfully');
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.message || 'Failed to summarize document';
+      toast.error(errorMessage);
+    },
+  });
 }; 
 
 // Adaptive parallel uploads with bounded concurrency and throttling

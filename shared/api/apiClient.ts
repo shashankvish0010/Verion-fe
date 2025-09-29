@@ -48,6 +48,9 @@ export const API_ENDPOINTS = {
     DELETE: (id: string) => `/api/v1/documents/${id}`,
     DOWNLOAD: (id: string) => `/api/v1/documents/${id}/download`,
     ANALYSIS: (id: string) => `/api/v1/documents/${id}/analysis`,
+    DRAFT: '/api/v1/documents/draft',
+    REDRAFT: '/api/v1/documents/redraft',
+    SUMMARIZE: '/api/v1/documents/summarize',
   },
   UPLOADS: {
     INIT_BATCH: '/api/v1/upload/batch',
