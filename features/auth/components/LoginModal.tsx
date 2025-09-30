@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { X, Mail, Lock, Eye, EyeOff, Sparkles } from 'lucide-react'
+import { X, Mail, Lock, Eye, EyeOff, Sparkles, AlertCircle } from 'lucide-react'
 import { useLogin } from '../hooks'
 import { toast } from 'react-hot-toast'
 
@@ -62,6 +62,16 @@ export default function LoginModal({ isOpen, onClose, onSwitchToSignup }: LoginM
 
         {/* Form */}
         <div className="p-8">
+          {/* Error Message Display */}
+          {login.error && (
+            <div className="mb-6 p-4 rounded-xl border flex items-center space-x-3 bg-red-50 border-red-200">
+              <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0" />
+              <span className="text-sm font-medium text-red-700">
+                {login.error?.response?.data?.message || login.error?.message || 'Invalid email or password'}
+              </span>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Email */}
             <div className="space-y-2">

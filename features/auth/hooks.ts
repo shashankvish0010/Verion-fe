@@ -45,8 +45,12 @@ export const useLogin = () => {
       router.push('/dashboard');
     },
     onError: (error: any) => {
-      const errorMessage = error?.message || 'Login failed. Please try again.';
+      // Extract error message from response
+      const errorMessage = error?.response?.data?.message || error?.message || 'Login failed. Please try again.';
       console.error('Login error:', error);
+      
+      // Show error toast
+      toast.error(errorMessage);
     },
   });
 };

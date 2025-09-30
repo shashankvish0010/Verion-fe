@@ -155,7 +155,8 @@ const CommandInterface = () => {
       icon: PenTool, 
       label: "Draft Legal Content", 
       description: "Generate complaints & legal docs",
-      color: "accent"
+      color: "accent",
+      href: "/draft-document"
     },
     { 
       icon: Scale, 

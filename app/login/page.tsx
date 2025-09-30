@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useState } from "react"
-import { Eye, EyeOff } from "lucide-react"
+import { Eye, EyeOff, AlertCircle } from "lucide-react"
 import { useLogin } from '@/features/auth/hooks'
 
 export default function LoginPage() {
@@ -13,7 +13,11 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    await login.mutateAsync({ email, password })
+    try {
+      await login.mutateAsync({ email, password })
+    } catch (error) {
+      // Error is already handled by the hook with toast
+    }
   }
 
   return (
@@ -41,6 +45,20 @@ export default function LoginPage() {
                 Enter your credentials to continue
               </p>
             </div>
+
+            {/* Error Message Display */}
+            {login.error && (
+              <div className="mb-4 p-3 rounded-md border flex items-center space-x-2" style={{ 
+                backgroundColor: 'rgba(239, 68, 68, 0.1)', 
+                borderColor: 'rgba(239, 68, 68, 0.3)',
+                color: 'rgb(239, 68, 68)'
+              }}>
+                <AlertCircle className="h-4 w-4 flex-shrink-0" />
+                <span className="text-sm font-medium">
+                  {login.error?.response?.data?.message || login.error?.message || 'Invalid email or password'}
+                </span>
+              </div>
+            )}
             <div>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
