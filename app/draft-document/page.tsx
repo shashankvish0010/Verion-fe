@@ -35,7 +35,7 @@ export default function DraftDocumentPage() {
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
   const [originalFile, setOriginalFile] = useState<File | null>(null)
   const [referenceFiles, setReferenceFiles] = useState<File[]>([])
-
+  
   // Hooks
   const draftDocument = useDraftDocument()
   const redraftDocument = useRedraftDocument()

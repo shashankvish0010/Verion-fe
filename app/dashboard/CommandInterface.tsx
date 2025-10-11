@@ -159,18 +159,6 @@ const CommandInterface = () => {
       href: "/draft-document"
     },
     { 
-      icon: Scale, 
-      label: "Identify Causes", 
-      description: "Analyze legal causes of action",
-      color: "success"
-    },
-    { 
-      icon: FileSearch, 
-      label: "Summarize Cases", 
-      description: "Extract key insights efficiently",
-      color: "primary"
-    },
-    { 
       icon: Languages, 
       label: "Translate", 
       description: "Korean ↔ English translation",

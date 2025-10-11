@@ -16,7 +16,8 @@ import {
   Trash2,
   FileVideo,
   Loader2,
-  Camera
+  Camera,
+  ArrowLeft
 } from 'lucide-react'
 
 export default function TranscribeVideoPage() {
@@ -167,7 +168,13 @@ export default function TranscribeVideoPage() {
 
   return (
     <div className="relative min-h-screen bg-background">
-      {/* Top-right actions */}
+      {/* Top actions */}
+      <div className="absolute left-6 top-6 z-20">
+        <Button variant="glass" size="sm" onClick={() => window.location.href = '/dashboard'} className="gap-2">
+          <ArrowLeft className="h-4 w-4" />
+          Back to Dashboard
+        </Button>
+      </div>
       <div className="absolute right-6 top-6 z-20">
         <Button variant="glass" size="sm" onClick={logout} className="gap-2">
           <LogOut className="h-4 w-4" />

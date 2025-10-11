@@ -51,6 +51,7 @@ export const API_ENDPOINTS = {
     DRAFT: '/api/v1/documents/draft',
     REDRAFT: '/api/v1/documents/redraft',
     SUMMARIZE: '/api/v1/documents/summarize',
+    SEARCH: '/api/v1/documents/search/documents',
   },
   UPLOADS: {
     INIT_BATCH: '/api/v1/upload/batch',

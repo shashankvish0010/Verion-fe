@@ -149,7 +149,19 @@ export const useSummarizeDocument = () => {
       toast.error(errorMessage);
     },
   });
-}; 
+};
+
+// Hook to search documents
+export const useSearchDocuments = () => {
+  return useMutation({
+    mutationFn: documentCalls.searchDocuments,
+    onError: (error: any) => {
+      const errorMessage = error?.message || 'Failed to search documents';
+      toast.error(errorMessage);
+    },
+  });
+};
+
 
 // Adaptive parallel uploads with bounded concurrency and throttling
 export type UploadStatus = 'idle' | 'uploading' | 'uploaded' | 'failed';

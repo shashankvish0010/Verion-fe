@@ -129,4 +129,17 @@ export const documentCalls = {
     const response = await documentProcessingClient.post(API_ENDPOINTS.DOCUMENTS.SUMMARIZE, summarizeRequest);
     return response.data;
   },
+
+  // Search documents by title/metadata
+  searchDocuments: async (searchRequest: {
+    query: string;
+    options?: {
+      size?: number;
+      minScore?: number;
+    };
+  }): Promise<any> => {
+    const response = await apiClient.post(API_ENDPOINTS.DOCUMENTS.SEARCH, searchRequest);
+    return response.data;
+  },
+
 }; 
