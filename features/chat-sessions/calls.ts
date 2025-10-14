@@ -110,7 +110,18 @@ export const chatSessionCalls = {
   },
 
   // Get messages for a specific session
-  getSessionMessages: async (sessionId: string): Promise<{ success: boolean; data: ChatMessage[] }> => {
+  getSessionMessages: async (sessionId: string): Promise<{ 
+    success: boolean; 
+    data: { 
+      messages: ChatMessage[]; 
+      pagination: {
+        total: number;
+        limit: number;
+        offset: number;
+        hasMore: boolean;
+      }
+    } 
+  }> => {
     const response = await apiClient.get(API_ENDPOINTS.CHAT_SESSIONS.SESSION_MESSAGES(sessionId));
     return response.data;
   },

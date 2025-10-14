@@ -126,7 +126,7 @@ const CommandInterface = () => {
     }
   };
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const messages = messagesData?.data || [];
+  const messages = messagesData?.data?.messages || [];
   
   // Debug logging
   console.log('Debug - Current state:', {
