@@ -58,16 +58,17 @@ export function ConfirmationDialog({
         </DialogHeader>
         <DialogFooter className="gap-2 sm:gap-0">
           <Button
-            variant="outline"
+            variant="glass"
             onClick={onClose}
             disabled={isLoading}
           >
             {cancelText}
           </Button>
           <Button
-            variant={variant === 'destructive' ? 'destructive' : 'default'}
+            variant={variant === 'destructive' ? 'default' : 'default'}
             onClick={handleConfirm}
             disabled={isLoading}
+            className={variant === 'destructive' ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' : ''}
           >
             {isLoading ? 'Processing...' : confirmText}
           </Button>
