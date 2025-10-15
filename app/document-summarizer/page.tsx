@@ -15,7 +15,7 @@ import {
   X,
   Loader2
 } from 'lucide-react';
-import { useDocumentSummarizer } from '@/features/documents/hooks';
+import { useTextExtractor, useTextSummarizer } from '@/features/documents/hooks';
 import { toast } from 'react-hot-toast';
 
 interface FileWithPreview extends File {
@@ -28,12 +28,15 @@ export default function DocumentSummarizerPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const [selectedFile, setSelectedFile] = useState<FileWithPreview | null>(null);
+  const [extractedText, setExtractedText] = useState<string>('');
   const [summary, setSummary] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [currentStep, setCurrentStep] = useState<'idle' | 'extracting' | 'summarizing'>('idle');
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string>('');
 
-  const summarizeDocument = useDocumentSummarizer();
+  const textExtractor = useTextExtractor();
+  const textSummarizer = useTextSummarizer();
 
   // File size limit: 10MB
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -88,8 +91,10 @@ export default function DocumentSummarizerPage() {
     });
 
     setSelectedFile(fileWithPreview);
+    setExtractedText('');
     setSummary('');
     setError('');
+    setCurrentStep('idle');
   };
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -108,27 +113,35 @@ export default function DocumentSummarizerPage() {
     setProgress(0);
     setError('');
     setSummary('');
+    setExtractedText('');
 
     try {
-      // Simulate progress updates
-      const progressInterval = setInterval(() => {
-        setProgress(prev => {
-          if (prev >= 90) return prev;
-          return prev + Math.random() * 10;
-        });
-      }, 500);
-
-      const result = await summarizeDocument.mutateAsync(selectedFile);
-
-      clearInterval(progressInterval);
+      // Step 1: Extract text from document
+      setCurrentStep('extracting');
+      setProgress(10);
+      
+      const extractResult = await textExtractor.mutateAsync(selectedFile);
+      setExtractedText(extractResult.data.text);
+      setProgress(50);
+      
+      // Step 2: Summarize the extracted text
+      setCurrentStep('summarizing');
+      setProgress(60);
+      
+      const summaryResult = await textSummarizer.mutateAsync({
+        text: extractResult.data.text,
+        fileName: selectedFile.name
+      });
+      
+      setSummary(summaryResult.data.summary);
       setProgress(100);
-      setSummary(result.data.summary);
-      toast.success('Document summarized successfully!');
+      
     } catch (error: any) {
-      setError(error?.message || 'Failed to summarize document');
-      toast.error('Failed to summarize document');
+      setError(error?.message || 'Failed to process document');
+      toast.error('Failed to process document');
     } finally {
       setIsProcessing(false);
+      setCurrentStep('idle');
     }
   };
 
@@ -148,9 +161,11 @@ export default function DocumentSummarizerPage() {
 
   const handleClear = () => {
     setSelectedFile(null);
+    setExtractedText('');
     setSummary('');
     setError('');
     setProgress(0);
+    setCurrentStep('idle');
   };
 
   const formatFileSize = (bytes: number) => {
@@ -254,10 +269,18 @@ export default function DocumentSummarizerPage() {
                   {isProcessing && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-sm">
-                        <span>Processing...</span>
+                        <span>
+                          {currentStep === 'extracting' && 'Extracting text from document...'}
+                          {currentStep === 'summarizing' && 'Generating summary...'}
+                          {currentStep === 'idle' && 'Processing...'}
+                        </span>
                         <span>{Math.round(progress)}%</span>
                       </div>
                       <Progress value={progress} className="w-full" />
+                      <div className="text-xs text-muted-foreground">
+                        {currentStep === 'extracting' && 'This may take a moment for complex documents with OCR...'}
+                        {currentStep === 'summarizing' && 'Analyzing extracted text...'}
+                      </div>
                     </div>
                   )}
 
@@ -305,14 +328,36 @@ export default function DocumentSummarizerPage() {
                   <div className="p-4 bg-muted/50 rounded-lg">
                     <p className="text-sm whitespace-pre-wrap">{summary}</p>
                   </div>
-                  <Button
-                    onClick={handleDownload}
-                    variant="glass"
-                    className="w-full"
-                  >
-                    <Download className="w-4 h-4 mr-2" />
-                    Download Summary
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={handleDownload}
+                      variant="glass"
+                      className="flex-1"
+                    >
+                      <Download className="w-4 h-4 mr-2" />
+                      Download Summary
+                    </Button>
+                    {extractedText && (
+                      <Button
+                        onClick={() => {
+                          const blob = new Blob([extractedText], { type: 'text/plain' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `extracted-text-${selectedFile?.name || 'document'}.txt`;
+                          document.body.appendChild(a);
+                          a.click();
+                          document.body.removeChild(a);
+                          URL.revokeObjectURL(url);
+                        }}
+                        variant="glass"
+                        className="flex-1"
+                      >
+                        <FileText className="w-4 h-4 mr-2" />
+                        Download Text
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="text-center py-8 text-muted-foreground">

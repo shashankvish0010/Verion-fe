@@ -130,7 +130,42 @@ export const documentCalls = {
     return response.data;
   },
 
-  // Summarize uploaded document directly
+  // Extract text from uploaded document (Step 1)
+  extractTextFromDocument: async (file: File): Promise<any> => {
+    console.log('📤 Preparing to extract text from file:', {
+      name: file.name,
+      type: file.type,
+      size: file.size
+    });
+    
+    const formData = new FormData();
+    formData.append('document', file);
+    
+    console.log('📦 FormData created, sending text extraction request...');
+    const response = await documentProcessingClient.post(API_ENDPOINTS.DOCUMENTS.EXTRACT_TEXT, formData);
+    console.log('✅ Text extraction response received:', response.data);
+    return response.data;
+  },
+
+  // Summarize extracted text (Step 2)
+  summarizeText: async (text: string, fileName: string): Promise<any> => {
+    console.log('📝 Preparing to summarize text:', {
+      textLength: text.length,
+      fileName
+    });
+    
+    const requestBody = {
+      text,
+      fileName
+    };
+    
+    console.log('📦 Request body created, sending summarization request...');
+    const response = await documentProcessingClient.post(API_ENDPOINTS.DOCUMENTS.SUMMARIZE_TEXT, requestBody);
+    console.log('✅ Summarization response received:', response.data);
+    return response.data;
+  },
+
+  // Summarize uploaded document directly (DEPRECATED: Use two-step process instead)
   summarizeUploadedDocument: async (file: File): Promise<any> => {
     console.log('📤 Preparing to upload file:', {
       name: file.name,

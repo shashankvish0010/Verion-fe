@@ -52,6 +52,8 @@ export const API_ENDPOINTS = {
     REDRAFT: '/api/v1/documents/redraft',
     SUMMARIZE: '/api/v1/documents/summarize',
     SUMMARIZE_UPLOAD: '/api/v1/documents/summarize-upload',
+    EXTRACT_TEXT: '/api/v1/documents/extract-text',
+    SUMMARIZE_TEXT: '/api/v1/documents/summarize-text',
     SEARCH: '/api/v1/documents/search/documents',
   },
   UPLOADS: {

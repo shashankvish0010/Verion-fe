@@ -172,7 +172,56 @@ export const useSearchDocuments = () => {
   });
 };
 
-// Hook to summarize uploaded document directly
+// Hook to extract text from documents (Step 1)
+export const useTextExtractor = () => {
+  return useMutation({
+    mutationFn: documentCalls.extractTextFromDocument,
+    onSuccess: (data) => {
+      toast.success(`Text extracted successfully! (${data.data?.textLength || 0} characters)`);
+    },
+    onError: (error: any) => {
+      // Check if it's a timeout error
+      const isTimeout = error?.code === 'ECONNABORTED' || 
+                       error?.message?.includes('timeout') || 
+                       error?.message?.includes('socket hang up') ||
+                       error?.message?.includes('Network Error');
+      
+      if (isTimeout) {
+        toast.error('Text extraction is taking longer than expected. Please wait...');
+      } else {
+        const errorMessage = error?.message || 'Failed to extract text from document';
+        toast.error(errorMessage);
+      }
+    },
+  });
+};
+
+// Hook to summarize extracted text (Step 2)
+export const useTextSummarizer = () => {
+  return useMutation({
+    mutationFn: ({ text, fileName }: { text: string; fileName: string }) => 
+      documentCalls.summarizeText(text, fileName),
+    onSuccess: (data) => {
+      toast.success(`Text summarized successfully! (${data.data?.summaryLength || 0} characters)`);
+    },
+    onError: (error: any) => {
+      // Check if it's a timeout error
+      const isTimeout = error?.code === 'ECONNABORTED' || 
+                       error?.message?.includes('timeout') || 
+                       error?.message?.includes('socket hang up') ||
+                       error?.message?.includes('Network Error');
+      
+      if (isTimeout) {
+        toast.error('Text summarization is taking longer than expected. Please wait...');
+      } else {
+        const errorMessage = error?.message || 'Failed to summarize text';
+        toast.error(errorMessage);
+      }
+    },
+  });
+};
+
+// Hook to summarize uploaded document directly (DEPRECATED: Use two-step process instead)
 export const useDocumentSummarizer = () => {
   return useMutation({
     mutationFn: documentCalls.summarizeUploadedDocument,
