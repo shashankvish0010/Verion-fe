@@ -221,11 +221,11 @@ export default function DocumentSummarizerPage() {
                     className="hidden"
                     id="file-upload"
                   />
-                  <Button asChild>
-                    <label htmlFor="file-upload" className="cursor-pointer">
+                  <label htmlFor="file-upload" className="cursor-pointer">
+                    <Button type="button">
                       Choose File
-                    </label>
-                  </Button>
+                    </Button>
+                  </label>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -303,7 +303,7 @@ export default function DocumentSummarizerPage() {
                   </div>
                   <Button
                     onClick={handleDownload}
-                    variant="outline"
+                    variant="glass"
                     className="w-full"
                   >
                     <Download className="w-4 h-4 mr-2" />
