@@ -88,6 +88,7 @@ export const API_ENDPOINTS = {
     BATCH: '/api/v1/translation/batch',
     DETECT: '/api/v1/translation/detect',
     TRANSLATE_DOCUMENT: '/api/v1/translation/translate-document',
+    TRANSLATE_TEXT: '/api/v1/translation/translate-text',
   },
 } as const;
 

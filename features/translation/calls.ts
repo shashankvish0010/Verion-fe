@@ -146,5 +146,28 @@ export const translationCalls = {
     console.log('✅ Document translation response received:', response.data);
     return response.data;
   },
+
+  // Translate extracted text (Step 2 of two-step translation)
+  translateExtractedText: async (text: string, sourceLanguage: string, targetLanguage: string, fileName: string, options?: any): Promise<any> => {
+    console.log('📝 Preparing to translate text:', {
+      textLength: text.length,
+      sourceLanguage,
+      targetLanguage,
+      fileName
+    });
+    
+    const requestBody = {
+      text,
+      sourceLanguage,
+      targetLanguage,
+      fileName,
+      options
+    };
+    
+    console.log('📦 Request body created, sending translation request...');
+    const response = await documentProcessingClient.post(API_ENDPOINTS.TRANSLATION.TRANSLATE_TEXT, requestBody);
+    console.log('✅ Text translation response received:', response.data);
+    return response.data;
+  },
 };
 

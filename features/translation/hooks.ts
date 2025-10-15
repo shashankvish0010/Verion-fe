@@ -205,3 +205,47 @@ export const useDocumentTranslation = () => {
   };
 };
 
+// Hook to translate extracted text (Step 2 of two-step translation)
+export const useTextTranslator = () => {
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [translationResult, setTranslationResult] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const translateText = useCallback(async (
+    text: string, 
+    sourceLanguage: string, 
+    targetLanguage: string, 
+    fileName: string, 
+    options?: any
+  ) => {
+    setIsTranslating(true);
+    setError(null);
+    setTranslationResult(null);
+
+    try {
+      const result = await translationCalls.translateExtractedText(text, sourceLanguage, targetLanguage, fileName, options);
+      setTranslationResult(result);
+      return result;
+    } catch (err: any) {
+      const errorMessage = err?.response?.data?.message || err?.message || 'Translation failed';
+      setError(errorMessage);
+      throw err;
+    } finally {
+      setIsTranslating(false);
+    }
+  }, []);
+
+  const clearResult = useCallback(() => {
+    setTranslationResult(null);
+    setError(null);
+  }, []);
+
+  return {
+    isTranslating,
+    translationResult,
+    error,
+    translateText,
+    clearResult,
+  };
+};
+

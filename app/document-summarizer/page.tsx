@@ -17,11 +17,58 @@ import {
 } from 'lucide-react';
 import { useTextExtractor, useTextSummarizer } from '@/features/documents/hooks';
 import { toast } from 'react-hot-toast';
+import { getErrorMessage } from '@/lib/errorMessages';
 
 interface FileWithPreview extends File {
   id: string;
   preview?: string;
 }
+
+interface ErrorInfo {
+  title: string;
+  message: string;
+  suggestion?: string;
+  icon?: string;
+}
+
+const ErrorDisplay = ({ error, onRetry, onDismiss }: {
+  error: ErrorInfo;
+  onRetry?: () => void;
+  onDismiss?: () => void;
+}) => {
+  return (
+    <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4">
+      <div className="flex items-start gap-3">
+        <div className="text-2xl">{error.icon}</div>
+        <div className="flex-1">
+          <h3 className="font-semibold text-destructive mb-1">{error.title}</h3>
+          <p className="text-sm text-muted-foreground mb-2">{error.message}</p>
+          {error.suggestion && (
+            <p className="text-xs text-muted-foreground mb-3">{error.suggestion}</p>
+          )}
+          <div className="flex gap-2">
+            {onRetry && (
+              <button
+                onClick={onRetry}
+                className="text-xs bg-destructive/20 hover:bg-destructive/30 text-destructive px-3 py-1 rounded transition-colors"
+              >
+                Try Again
+              </button>
+            )}
+            {onDismiss && (
+              <button
+                onClick={onDismiss}
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export default function DocumentSummarizerPage() {
   const router = useRouter();
@@ -34,6 +81,7 @@ export default function DocumentSummarizerPage() {
   const [currentStep, setCurrentStep] = useState<'idle' | 'extracting' | 'summarizing'>('idle');
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string>('');
+  const [userFriendlyError, setUserFriendlyError] = useState<any>(null);
 
   const textExtractor = useTextExtractor();
   const textSummarizer = useTextSummarizer();
@@ -56,6 +104,14 @@ export default function DocumentSummarizerPage() {
       return 'Only PDF, DOC, DOCX, TXT, and RTF files are supported';
     }
     return null;
+  };
+
+  const handleError = (error: any) => {
+    console.error('Document processing error:', error);
+    const errorInfo = getErrorMessage(error);
+    setUserFriendlyError(errorInfo);
+    setError(error?.message || 'Failed to process document');
+    toast.error(errorInfo.title);
   };
 
   const handleDrag = useCallback((e: React.DragEvent) => {
@@ -82,7 +138,9 @@ export default function DocumentSummarizerPage() {
   const handleFileSelect = (file: File) => {
     const validationError = validateFile(file);
     if (validationError) {
-      toast.error(validationError);
+      const errorInfo = getErrorMessage({ message: validationError });
+      setUserFriendlyError(errorInfo);
+      toast.error(errorInfo.title);
       return;
     }
 
@@ -94,6 +152,7 @@ export default function DocumentSummarizerPage() {
     setExtractedText('');
     setSummary('');
     setError('');
+    setUserFriendlyError(null);
     setCurrentStep('idle');
   };
 
@@ -137,8 +196,7 @@ export default function DocumentSummarizerPage() {
       setProgress(100);
       
     } catch (error: any) {
-      setError(error?.message || 'Failed to process document');
-      toast.error('Failed to process document');
+      handleError(error);
     } finally {
       setIsProcessing(false);
       setCurrentStep('idle');
@@ -164,6 +222,7 @@ export default function DocumentSummarizerPage() {
     setExtractedText('');
     setSummary('');
     setError('');
+    setUserFriendlyError(null);
     setProgress(0);
     setCurrentStep('idle');
   };
@@ -318,11 +377,21 @@ export default function DocumentSummarizerPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {error ? (
-                <div className="flex items-center gap-2 p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
-                  <AlertCircle className="w-5 h-5" />
-                  <span>{error}</span>
-                </div>
+              {userFriendlyError ? (
+                <ErrorDisplay 
+                  error={userFriendlyError}
+                  onRetry={() => {
+                    setUserFriendlyError(null);
+                    setError('');
+                    if (selectedFile) {
+                      handleSummarize();
+                    }
+                  }}
+                  onDismiss={() => {
+                    setUserFriendlyError(null);
+                    setError('');
+                  }}
+                />
               ) : summary ? (
                 <div className="space-y-4">
                   <div className="p-4 bg-muted/50 rounded-lg">
