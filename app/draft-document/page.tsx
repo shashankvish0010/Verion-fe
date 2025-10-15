@@ -4,10 +4,11 @@ import React, { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, FileText, Upload, Download, Copy, CheckCircle2, AlertTriangle, Loader2, Link, FileUp } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { useDraftDocument, useRedraftDocument, useSummarizeDocument } from '@/features/documents'
+import { useDraftDocument, useRedraftDocument } from '@/features/documents'
+import { useTextExtractor } from '@/features/documents/hooks'
 import { documentProcessingClient } from '@/shared/api/apiClient'
 
-type DraftMode = 'draft' | 'redraft' | 'summarize'
+type DraftMode = 'draft' | 'redraft'
 
 export default function DraftDocumentPage() {
   const router = useRouter()
@@ -21,9 +22,6 @@ export default function DraftDocumentPage() {
   const referenceFileInputRef = useRef<HTMLInputElement | null>(null)
 
   // Form states
-  const [s3Urls, setS3Urls] = useState<string[]>([''])
-  const [originalDocumentS3Key, setOriginalDocumentS3Key] = useState('')
-  const [referenceS3Urls, setReferenceS3Urls] = useState<string[]>([''])
   const [context, setContext] = useState('')
   const [instructions, setInstructions] = useState('')
   const [documentType, setDocumentType] = useState('')
@@ -36,43 +34,53 @@ export default function DraftDocumentPage() {
   const [originalFile, setOriginalFile] = useState<File | null>(null)
   const [referenceFiles, setReferenceFiles] = useState<File[]>([])
   
+  // Text extraction states
+  const [extractedText, setExtractedText] = useState<string>('')
+  const [isExtracting, setIsExtracting] = useState(false)
+  const [extractionProgress, setExtractionProgress] = useState(0)
+  
   // Hooks
   const draftDocument = useDraftDocument()
   const redraftDocument = useRedraftDocument()
-  const summarizeDocument = useSummarizeDocument()
+  const textExtractor = useTextExtractor()
 
-  const addS3Url = () => {
-    setS3Urls([...s3Urls, ''])
-  }
+  const extractTextFromFile = async (file: File) => {
+    console.log('🔍 Starting text extraction for:', file.name)
+    setIsExtracting(true)
+    setExtractionProgress(0)
+    setExtractedText('')
 
-  const removeS3Url = (index: number) => {
-    if (s3Urls.length > 1) {
-      setS3Urls(s3Urls.filter((_, i) => i !== index))
+    try {
+      // Simulate progress updates
+      const progressInterval = setInterval(() => {
+        setExtractionProgress(prev => {
+          if (prev >= 90) return prev
+          return prev + Math.random() * 10
+        })
+      }, 500)
+
+      const result = await textExtractor.mutateAsync(file)
+      
+      clearInterval(progressInterval)
+      setExtractionProgress(100)
+      setExtractedText(result.data.text)
+      
+      toast.success('Text extracted successfully!')
+      console.log('✅ Text extraction completed:', result.data.textLength, 'characters')
+    } catch (error: any) {
+      console.error('❌ Text extraction failed:', error)
+      toast.error('Failed to extract text from file')
+      setExtractedText('')
+    } finally {
+      setIsExtracting(false)
+      setTimeout(() => setExtractionProgress(0), 1000)
     }
   }
 
-  const updateS3Url = (index: number, value: string) => {
-    const newUrls = [...s3Urls]
-    newUrls[index] = value
-    setS3Urls(newUrls)
-  }
 
-  const addReferenceS3Url = () => {
-    setReferenceS3Urls([...referenceS3Urls, ''])
-  }
-
-  const removeReferenceS3Url = (index: number) => {
-    setReferenceS3Urls(referenceS3Urls.filter((_, i) => i !== index))
-  }
-
-  const updateReferenceS3Url = (index: number, value: string) => {
-    const newUrls = [...referenceS3Urls]
-    newUrls[index] = value
-    setReferenceS3Urls(newUrls)
-  }
 
   // File upload handlers
-  const handleFileUpload = (files: FileList | null, type: 'source' | 'original' | 'reference') => {
+  const handleFileUpload = async (files: FileList | null, type: 'source' | 'original' | 'reference') => {
     if (!files) return
 
     const fileArray = Array.from(files)
@@ -80,9 +88,15 @@ export default function DraftDocumentPage() {
     if (type === 'source') {
       setUploadedFiles(prev => [...prev, ...fileArray])
       toast.success(`Added ${fileArray.length} file(s)`)
+      // Extract text from the first source file for drafting
+      if (fileArray.length > 0) {
+        await extractTextFromFile(fileArray[0])
+      }
     } else if (type === 'original') {
       setOriginalFile(fileArray[0])
       toast.success(`Selected original document: ${fileArray[0].name}`)
+      // Extract text from original file for redrafting
+      await extractTextFromFile(fileArray[0])
     } else if (type === 'reference') {
       setReferenceFiles(prev => [...prev, ...fileArray])
       toast.success(`Added ${fileArray.length} reference file(s)`)
@@ -102,6 +116,9 @@ export default function DraftDocumentPage() {
       setUploadedFiles([])
     } else if (type === 'original') {
       setOriginalFile(null)
+      setExtractedText('')
+      setIsExtracting(false)
+      setExtractionProgress(0)
     } else if (type === 'reference') {
       setReferenceFiles([])
     }
@@ -135,98 +152,49 @@ export default function DraftDocumentPage() {
 
     try {
       let response
-      let finalS3Urls: string[] = []
-      let finalOriginalS3Key = ''
       let finalReferenceS3Urls: string[] = []
 
       if (mode === 'draft') {
-        const validUrls = s3Urls.filter(url => url.trim())
-        const hasFiles = uploadedFiles.length > 0
-        const hasUrls = validUrls.length > 0
-
-        if (!hasFiles && !hasUrls) {
-          toast.error('Please upload files or provide S3 URLs')
+        // Check if we have extracted text from uploaded file
+        if (!extractedText.trim()) {
+          toast.error('Please upload a file to extract text from')
           return
         }
 
-        // Upload files if provided
-        if (hasFiles) {
-          toast('Uploading files...', { icon: '📤' })
-          const uploadedS3Keys = await Promise.all(
-            uploadedFiles.map(file => uploadFileToS3(file))
-          )
-          finalS3Urls = [...uploadedS3Keys, ...validUrls]
-        } else {
-          finalS3Urls = validUrls
-        }
-
+        // Use extracted text as the main content
         response = await draftDocument.mutateAsync({
-          s3Urls: finalS3Urls,
-          context,
+          s3Urls: [], // No S3 URLs needed
+          context: `${context}\n\nExtracted text from uploaded file:\n${extractedText}`,
           instructions,
           documentType: documentType || undefined,
           outputFormat,
           includeReferences
         })
       } else if (mode === 'redraft') {
-        const hasOriginalFile = originalFile !== null
-        const hasOriginalUrl = originalDocumentS3Key.trim()
-
-        if (!hasOriginalFile && !hasOriginalUrl) {
-          toast.error('Please upload a file or provide the original document S3 key')
+        // Check if we have extracted text from uploaded file
+        if (!extractedText.trim()) {
+          toast.error('Please upload a file to extract text from')
           return
         }
 
-        // Upload original file if provided
-        if (hasOriginalFile) {
-          toast('Uploading original file...', { icon: '📤' })
-          finalOriginalS3Key = await uploadFileToS3(originalFile)
-        } else {
-          finalOriginalS3Key = originalDocumentS3Key
-        }
-
         // Upload reference files if provided
-        const validReferenceUrls = referenceS3Urls.filter(url => url.trim())
         if (referenceFiles.length > 0) {
           toast('Uploading reference files...', { icon: '📤' })
           const uploadedReferenceS3Keys = await Promise.all(
             referenceFiles.map(file => uploadFileToS3(file))
           )
-          finalReferenceS3Urls = [...uploadedReferenceS3Keys, ...validReferenceUrls]
-        } else {
-          finalReferenceS3Urls = validReferenceUrls
+          finalReferenceS3Urls = uploadedReferenceS3Keys
         }
 
         response = await redraftDocument.mutateAsync({
-          originalDocumentS3Key: finalOriginalS3Key,
+          originalDocumentS3Key: '', // No original S3 key needed
           referenceS3Urls: finalReferenceS3Urls,
-          context,
+          context: `${context}\n\nExtracted text from uploaded file:\n${extractedText}`,
           instructions,
           documentType: documentType || undefined,
           outputFormat,
           includeReferences,
           preserveStructure
-        })
-      } else if (mode === 'summarize') {
-        const hasFile = originalFile !== null
-        const hasUrl = originalDocumentS3Key.trim()
-
-        if (!hasFile && !hasUrl) {
-          toast.error('Please upload a file or provide the document S3 key')
-          return
-        }
-
-        // Upload file if provided
-        if (hasFile) {
-          toast('Uploading file...', { icon: '📤' })
-          finalOriginalS3Key = await uploadFileToS3(originalFile)
-        } else {
-          finalOriginalS3Key = originalDocumentS3Key
-        }
-
-        response = await summarizeDocument.mutateAsync({
-          s3Key: finalOriginalS3Key,
-          fileName: documentType || undefined
         })
       }
 
@@ -247,8 +215,7 @@ export default function DraftDocumentPage() {
   const downloadResult = () => {
     if (!result) return
 
-    const content = mode === 'summarize' ? result.data.summary : 
-                   mode === 'draft' ? result.data.draftedDocument : 
+    const content = mode === 'draft' ? result.data.draftedDocument : 
                    result.data.redraftedDocument
 
     const blob = new Blob([content], { type: 'text/plain' })
@@ -299,11 +266,10 @@ export default function DraftDocumentPage() {
               {/* Mode Selection */}
               <div className="mb-8">
                 <label className="block text-lg font-semibold mb-4" style={{ color: 'var(--foreground)' }}>Select Processing Mode</label>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 gap-4">
                   {[
                     { value: 'draft', label: 'Draft New Document', desc: 'Create a new document from source materials', icon: '📝' },
-                    { value: 'redraft', label: 'Redraft Document', desc: 'Modify an existing document', icon: '✏️' },
-                    { value: 'summarize', label: 'Summarize Document', desc: 'Create a summary of a document', icon: '📄' }
+                    { value: 'redraft', label: 'Redraft Document', desc: 'Modify an existing document', icon: '✏️' }
                   ].map((option) => (
                     <button
                       key={option.value}
@@ -339,14 +305,14 @@ export default function DraftDocumentPage() {
                 {mode === 'draft' && (
                   <div>
                     <label className="block text-sm font-medium mb-3" style={{ color: 'var(--foreground)' }}>
-                      Source Documents * (Upload files or provide S3 URLs)
+                      Source Document * (Upload a file to extract text from)
                     </label>
                     
                     {/* File Upload Section */}
                     <div className="mb-4 p-4 border-2 border-dashed rounded-lg" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--accent)' }}>
                       <div className="text-center">
                         <FileUp className="w-8 h-8 mx-auto mb-2" style={{ color: 'var(--muted-foreground)' }} />
-                        <p className="text-sm mb-3" style={{ color: 'var(--foreground)' }}>Upload PDF files or paste S3 URLs</p>
+                        <p className="text-sm mb-3" style={{ color: 'var(--foreground)' }}>Upload a PDF file to extract text from</p>
                         <div className="flex gap-2 justify-center">
                           <button
                             type="button"
@@ -354,15 +320,7 @@ export default function DraftDocumentPage() {
                             className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition-colors"
                           >
                             <Upload className="w-4 h-4 mr-1 inline" />
-                            Upload Files
-                          </button>
-                          <button
-                            type="button"
-                            onClick={addS3Url}
-                            className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50 transition-colors"
-                          >
-                            <Link className="w-4 h-4 mr-1 inline" />
-                            Add S3 URL
+                            Upload File
                           </button>
                         </div>
                         <input
@@ -406,40 +364,47 @@ export default function DraftDocumentPage() {
                       </div>
                     )}
 
-                    {/* S3 URLs */}
-                    {s3Urls.map((url, index) => (
-                      <div key={index} className="flex gap-2 mb-3">
-                        <input
-                          type="text"
-                          value={url}
-                          onChange={(e) => updateS3Url(index, e.target.value)}
-                          placeholder="s3://bucket/path/to/document.pdf"
-                          className="flex-1 px-3 py-2 border rounded-lg text-sm"
-                          style={{ 
-                            backgroundColor: 'var(--background)', 
-                            borderColor: 'var(--border)',
-                            color: 'var(--foreground)'
-                          }}
-                        />
-                        {s3Urls.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => removeS3Url(index)}
-                            className="px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg"
-                          >
-                            Remove
-                          </button>
-                        )}
+                    {/* Text Extraction Progress */}
+                    {isExtracting && (
+                      <div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                        <div className="flex items-center gap-3 mb-2">
+                          <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                          <span className="text-sm font-medium text-blue-800">Extracting text from document...</span>
+                        </div>
+                        <div className="w-full bg-blue-200 rounded-full h-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                            style={{ width: `${extractionProgress}%` }}
+                          ></div>
+                        </div>
+                        <p className="text-xs text-blue-600 mt-1">Processing document content...</p>
                       </div>
-                    ))}
+                    )}
+
+                    {/* Extracted Text Preview */}
+                    {extractedText && !isExtracting && (
+                      <div className="mb-4 p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                        <div className="flex items-center justify-between mb-2">
+                          <h4 className="text-sm font-medium text-gray-800">Extracted Text Preview</h4>
+                          <span className="text-xs text-gray-500">{extractedText.length} characters</span>
+                        </div>
+                        <div className="max-h-32 overflow-y-auto">
+                          <p className="text-xs text-gray-700 leading-relaxed">
+                            {extractedText.substring(0, 300)}
+                            {extractedText.length > 300 && '...'}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                   </div>
                 )}
 
                 {/* Original Document for Redraft/Summarize */}
-                {(mode === 'redraft' || mode === 'summarize') && (
+                {mode === 'redraft' && (
                   <div>
                     <label className="block text-sm font-medium mb-3" style={{ color: 'var(--foreground)' }}>
-                      {mode === 'redraft' ? 'Original Document * (Upload file or provide S3 URL)' : 'Document to Summarize * (Upload file or provide S3 URL)'}
+                      Original Document * (Upload file or provide S3 URL)
                     </label>
                     
                     {/* File Upload Section */}
@@ -455,14 +420,6 @@ export default function DraftDocumentPage() {
                           >
                             <Upload className="w-4 h-4 mr-1 inline" />
                             Upload File
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setOriginalDocumentS3Key('')}
-                            className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50 transition-colors"
-                          >
-                            <Link className="w-4 h-4 mr-1 inline" />
-                            Add S3 URL
                           </button>
                         </div>
                         <input
@@ -494,19 +451,6 @@ export default function DraftDocumentPage() {
                       </div>
                     )}
 
-                    {/* S3 URL Input */}
-                    <input
-                      type="text"
-                      value={originalDocumentS3Key}
-                      onChange={(e) => setOriginalDocumentS3Key(e.target.value)}
-                      placeholder="s3://bucket/path/to/document.pdf"
-                      className="w-full px-3 py-2 border rounded-lg text-sm"
-                      style={{ 
-                        backgroundColor: 'var(--background)', 
-                        borderColor: 'var(--border)',
-                        color: 'var(--foreground)'
-                      }}
-                    />
                   </div>
                 )}
 
@@ -514,14 +458,14 @@ export default function DraftDocumentPage() {
                 {mode === 'redraft' && (
                   <div>
                     <label className="block text-sm font-medium mb-3" style={{ color: 'var(--foreground)' }}>
-                      Reference Documents (Optional - Upload files or provide S3 URLs)
+                      Reference Documents (Optional - Upload files for context)
                     </label>
                     
                     {/* File Upload Section */}
                     <div className="mb-4 p-4 border-2 border-dashed rounded-lg" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--accent)' }}>
                       <div className="text-center">
                         <FileUp className="w-8 h-8 mx-auto mb-2" style={{ color: 'var(--muted-foreground)' }} />
-                        <p className="text-sm mb-3" style={{ color: 'var(--foreground)' }}>Upload PDF files or paste S3 URLs</p>
+                        <p className="text-sm mb-3" style={{ color: 'var(--foreground)' }}>Upload PDF files for reference context</p>
                         <div className="flex gap-2 justify-center">
                           <button
                             type="button"
@@ -530,14 +474,6 @@ export default function DraftDocumentPage() {
                           >
                             <Upload className="w-4 h-4 mr-1 inline" />
                             Upload Files
-                          </button>
-                          <button
-                            type="button"
-                            onClick={addReferenceS3Url}
-                            className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50 transition-colors"
-                          >
-                            <Link className="w-4 h-4 mr-1 inline" />
-                            Add S3 URL
                           </button>
                         </div>
                         <input
@@ -581,30 +517,6 @@ export default function DraftDocumentPage() {
                       </div>
                     )}
 
-                    {/* S3 URLs */}
-                    {referenceS3Urls.map((url, index) => (
-                      <div key={index} className="flex gap-2 mb-3">
-                        <input
-                          type="text"
-                          value={url}
-                          onChange={(e) => updateReferenceS3Url(index, e.target.value)}
-                          placeholder="s3://bucket/path/to/reference.pdf"
-                          className="flex-1 px-3 py-2 border rounded-lg text-sm"
-                          style={{ 
-                            backgroundColor: 'var(--background)', 
-                            borderColor: 'var(--border)',
-                            color: 'var(--foreground)'
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => removeReferenceS3Url(index)}
-                          className="px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    ))}
                   </div>
                 )}
 
@@ -686,8 +598,8 @@ export default function DraftDocumentPage() {
                   </select>
                 </div>
 
-                {/* Options */}
-                {mode !== 'summarize' && (
+                {/* Options - only show for draft mode */}
+                {mode === 'draft' && (
                   <div className="space-y-3">
                     <label className="flex items-center gap-3">
                       <input
@@ -701,26 +613,30 @@ export default function DraftDocumentPage() {
                       </span>
                     </label>
 
-                    {mode === 'redraft' && (
-                      <label className="flex items-center gap-3">
-                        <input
-                          type="checkbox"
-                          checked={preserveStructure}
-                          onChange={(e) => setPreserveStructure(e.target.checked)}
-                          className="rounded"
-                        />
-                        <span className="text-sm" style={{ color: 'var(--foreground)' }}>
-                          Preserve original document structure
-                        </span>
-                      </label>
-                    )}
+                  </div>
+                )}
+
+                {/* Redraft-specific options */}
+                {mode === 'redraft' && (
+                  <div className="space-y-3">
+                    <label className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={preserveStructure}
+                        onChange={(e) => setPreserveStructure(e.target.checked)}
+                        className="rounded"
+                      />
+                      <span className="text-sm" style={{ color: 'var(--foreground)' }}>
+                        Preserve original document structure
+                      </span>
+                    </label>
                   </div>
                 )}
 
                 {/* Submit Button */}
                 <button
                   type="submit"
-                  disabled={isProcessing}
+                  disabled={isProcessing || isExtracting}
                   className="w-full py-4 px-6 rounded-xl font-semibold text-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
                   style={{ 
                     backgroundColor: '#ffffff',
@@ -748,6 +664,11 @@ export default function DraftDocumentPage() {
                       <Loader2 className="w-5 h-5 animate-spin" />
                       Processing Document...
                     </div>
+                  ) : isExtracting ? (
+                    <div className="flex items-center justify-center gap-2">
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      Extracting Text...
+                    </div>
                   ) : (
                     `Process Document`
                   )}
@@ -765,7 +686,6 @@ export default function DraftDocumentPage() {
                   <div className="flex gap-2">
                     <button
                       onClick={() => copyToClipboard(
-                        mode === 'summarize' ? result.data.summary : 
                         mode === 'draft' ? result.data.draftedDocument : 
                         result.data.redraftedDocument
                       )}
@@ -798,8 +718,7 @@ export default function DraftDocumentPage() {
                   {/* Document Content */}
                   <div className="border rounded-lg p-4 max-h-96 overflow-y-auto" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
                     <pre className="whitespace-pre-wrap text-sm" style={{ color: 'var(--foreground)' }}>
-                      {mode === 'summarize' ? result.data.summary : 
-                       mode === 'draft' ? result.data.draftedDocument : 
+                      {mode === 'draft' ? result.data.draftedDocument : 
                        result.data.redraftedDocument}
                     </pre>
                   </div>
@@ -827,9 +746,6 @@ export default function DraftDocumentPage() {
                 </div>
                 <div>
                   <strong>Summarize:</strong> Create a concise summary of a single document.
-                </div>
-                <div className="mt-4 p-3 rounded-lg" style={{ backgroundColor: 'var(--accent)' }}>
-                  <strong>Note:</strong> S3 URLs should be in the format: <code>s3://bucket-name/path/to/file.pdf</code>
                 </div>
               </div>
             </div>

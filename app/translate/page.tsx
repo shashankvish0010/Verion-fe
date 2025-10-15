@@ -4,8 +4,7 @@ import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useLogout, useIsAuthenticated } from '@/features/auth'
-import { useTranslation, useLanguageDetection, useSupportedLanguages, useDocumentTranslation, useTextTranslator } from '@/features/translation'
-import { useTextExtractor } from '@/features/documents/hooks'
+import { useTranslation, useLanguageDetection, useSupportedLanguages } from '@/features/translation'
 import { getErrorMessage } from '@/lib/errorMessages'
 import { toast } from 'react-hot-toast'
 import { 
@@ -14,7 +13,6 @@ import {
   ArrowRightLeft,
   Copy,
   Download,
-  Upload,
   Loader2,
   Check,
   ArrowLeft
@@ -89,31 +87,12 @@ export default function TranslatePage() {
     error: languagesError, 
     fetchLanguages 
   } = useSupportedLanguages()
-  const { 
-    isTranslating: isDocumentTranslating, 
-    translationResult: documentTranslationResult, 
-    error: documentTranslationError, 
-    translateDocument, 
-    clearResult: clearDocumentTranslation 
-  } = useDocumentTranslation()
-  const { 
-    isTranslating: isTextTranslating, 
-    translationResult: textTranslationResult, 
-    error: textTranslationError, 
-    translateText, 
-    clearResult: clearTextTranslation 
-  } = useTextTranslator()
-  const textExtractor = useTextExtractor()
   
   const [inputText, setInputText] = useState('')
   const [outputText, setOutputText] = useState('')
   const [sourceLanguage, setSourceLanguage] = useState('en')
   const [targetLanguage, setTargetLanguage] = useState('ko')
   const [copied, setCopied] = useState(false)
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [isProcessing, setIsProcessing] = useState(false)
-  const [extractedText, setExtractedText] = useState('')
-  const [currentStep, setCurrentStep] = useState<'idle' | 'extracting' | 'translating'>('idle')
   const [userFriendlyError, setUserFriendlyError] = useState<any>(null)
 
   // Debug authentication status
@@ -197,13 +176,9 @@ export default function TranslatePage() {
   const clearAll = () => {
     setInputText('')
     setOutputText('')
-    setExtractedText('')
-    setCurrentStep('idle')
     setUserFriendlyError(null)
     clearTranslation()
     clearDetection()
-    clearDocumentTranslation()
-    clearTextTranslation()
   }
 
   const handleError = (error: any) => {
@@ -213,107 +188,6 @@ export default function TranslatePage() {
     toast.error(errorInfo.title);
   }
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    console.log('📁 File upload triggered:', event.target.files)
-    const file = event.target.files?.[0]
-    if (!file) {
-      console.log('❌ No file selected')
-      return
-    }
-
-    console.log('📄 File selected:', {
-      name: file.name,
-      type: file.type,
-      size: file.size
-    })
-
-    // Check file size (10MB limit)
-    const MAX_FILE_SIZE = 10 * 1024 * 1024
-    if (file.size > MAX_FILE_SIZE) {
-      console.log('❌ File too large:', file.size, 'bytes')
-      const errorInfo = getErrorMessage({ message: `File size must be less than ${MAX_FILE_SIZE / (1024 * 1024)}MB` });
-      setUserFriendlyError(errorInfo);
-      toast.error(errorInfo.title);
-      return
-    }
-
-    // Check file type
-    const allowedTypes = [
-      'text/plain',
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'text/rtf'
-    ]
-    
-    if (!allowedTypes.includes(file.type)) {
-      const errorInfo = getErrorMessage({ message: 'Only PDF, DOC, DOCX, TXT, and RTF files are supported' });
-      setUserFriendlyError(errorInfo);
-      toast.error(errorInfo.title);
-      return
-    }
-
-    setSelectedFile(file)
-    setIsProcessing(true)
-    setCurrentStep('idle')
-    setUserFriendlyError(null)
-    clearDocumentTranslation()
-    clearTextTranslation()
-
-    try {
-      // For text files, read directly
-      if (file.type === 'text/plain') {
-        const reader = new FileReader()
-        reader.onload = (e) => {
-          const text = e.target?.result as string
-          setInputText(text)
-          setExtractedText(text)
-          setIsProcessing(false)
-        }
-        reader.readAsText(file)
-      } else {
-        // Two-step process for document translation
-        console.log('📄 Starting two-step document translation...', {
-          fileName: file.name,
-          sourceLanguage,
-          targetLanguage
-        })
-        
-        // Step 1: Extract text from document
-        setCurrentStep('extracting')
-        console.log('🔍 Step 1: Extracting text...')
-        
-        const extractResult = await textExtractor.mutateAsync(file)
-        setExtractedText(extractResult.data.text)
-        setInputText(extractResult.data.text)
-        console.log('✅ Text extracted:', extractResult.data.textLength, 'characters')
-        
-        // Step 2: Translate the extracted text
-        setCurrentStep('translating')
-        console.log('🌐 Step 2: Translating text...')
-        
-        const translationResult = await translateText(
-          extractResult.data.text,
-          sourceLanguage,
-          targetLanguage,
-          file.name
-        )
-        
-        console.log('✅ Translation completed:', translationResult.data.translatedLength, 'characters')
-        
-        if (translationResult.success && translationResult.data) {
-          setOutputText(translationResult.data.translatedText)
-        } else {
-          console.error('❌ Translation failed:', translationResult)
-        }
-        setIsProcessing(false)
-      }
-    } catch (error) {
-      handleError(error);
-      setIsProcessing(false)
-      setCurrentStep('idle')
-    }
-  }
 
   // Show loading state while checking authentication
   if (authLoading) {
@@ -457,40 +331,6 @@ export default function TranslatePage() {
                     {languages.find(l => l.code === sourceLanguage)?.name || 'Unknown'}
                   </h2>
                   <div className="flex gap-2">
-                    <input
-                      type="file"
-                      accept=".pdf,.doc,.docx,.txt,.rtf"
-                      onChange={handleFileUpload}
-                      className="hidden"
-                      id="file-upload"
-                      disabled={isProcessing || isDocumentTranslating}
-                      style={{ display: 'none' }}
-                    />
-                    <label htmlFor="file-upload" onClick={() => console.log('🔘 Label clicked')}>
-                      <Button 
-                        size="sm" 
-                        variant="default" 
-                        className="gap-2"
-                        disabled={isProcessing || isDocumentTranslating || isTextTranslating}
-                        title="Upload PDF, DOC, DOCX, TXT, or RTF files (Max 10MB, 200k characters)"
-                        onClick={(e) => {
-                          e.preventDefault()
-                          console.log('🔘 Upload button clicked')
-                          document.getElementById('file-upload')?.click()
-                        }}
-                      >
-                        {isProcessing || isDocumentTranslating || isTextTranslating ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Upload className="w-4 h-4" />
-                        )}
-                        {isProcessing || isDocumentTranslating || isTextTranslating ? (
-                          currentStep === 'extracting' ? 'Extracting...' : 
-                          currentStep === 'translating' ? 'Translating...' : 
-                          'Processing...'
-                        ) : 'Upload'}
-                      </Button>
-                    </label>
                     <Button
                       size="sm"
                       variant="default"
@@ -561,9 +401,7 @@ export default function TranslatePage() {
                       error={userFriendlyError}
                       onRetry={() => {
                         setUserFriendlyError(null);
-                        if (selectedFile) {
-                          handleFileUpload({ target: { files: [selectedFile] } } as any);
-                        } else if (inputText) {
+                        if (inputText) {
                           handleTranslate();
                         }
                       }}
@@ -571,12 +409,12 @@ export default function TranslatePage() {
                         setUserFriendlyError(null);
                       }}
                     />
-                  ) : translationError || documentTranslationError ? (
+                  ) : translationError ? (
                     <div className="flex items-center justify-center h-full text-destructive">
                       <div className="text-center">
                         <Languages className="w-8 h-8 mx-auto mb-2 opacity-50" />
                         <p className="font-medium">Translation Error</p>
-                        <p className="text-sm text-muted-foreground mt-1">{translationError || documentTranslationError}</p>
+                        <p className="text-sm text-muted-foreground mt-1">{translationError}</p>
                       </div>
                     </div>
                   ) : outputText ? (
@@ -584,23 +422,17 @@ export default function TranslatePage() {
                       <pre className="whitespace-pre-wrap text-sm leading-relaxed">
                         {outputText}
                       </pre>
-                      {(translationResult?.data || documentTranslationResult?.data) && (
+                      {translationResult?.data && (
                         <div className="mt-4 p-3 bg-muted/30 rounded-lg">
                           <h4 className="text-sm font-medium mb-2">Translation Details:</h4>
                           <div className="text-xs text-muted-foreground space-y-1">
-                            <p>Source: {(translationResult?.data || documentTranslationResult?.data)?.sourceLanguage}</p>
-                            <p>Target: {(translationResult?.data || documentTranslationResult?.data)?.targetLanguage}</p>
-                            {translationResult?.data?.confidence && (
+                            <p>Source: {translationResult.data.sourceLanguage}</p>
+                            <p>Target: {translationResult.data.targetLanguage}</p>
+                            {translationResult.data.confidence && (
                               <p>Confidence: {(translationResult.data.confidence * 100).toFixed(1)}%</p>
                             )}
-                            {translationResult?.data?.processingTime && (
+                            {translationResult.data.processingTime && (
                               <p>Processing Time: {translationResult.data.processingTime}</p>
-                            )}
-                            {(documentTranslationResult?.data as any)?.fileName && (
-                              <p>File: {(documentTranslationResult?.data as any).fileName}</p>
-                            )}
-                            {(documentTranslationResult?.data as any)?.chunksProcessed && (
-                              <p>Chunks Processed: {(documentTranslationResult?.data as any).chunksProcessed}</p>
                             )}
                           </div>
                         </div>
