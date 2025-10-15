@@ -1,4 +1,4 @@
-import { apiClient, API_ENDPOINTS } from '@/shared/api/apiClient';
+import { apiClient, documentProcessingClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
 // Types and Interfaces
 export interface TranslationRequest {
@@ -118,6 +118,32 @@ export const translationCalls = {
   // Batch translate multiple texts
   batchTranslate: async (request: BatchTranslationRequest): Promise<BatchTranslationResponse> => {
     const response = await apiClient.post(API_ENDPOINTS.TRANSLATION.BATCH, request);
+    return response.data;
+  },
+
+  // Translate uploaded document
+  translateDocument: async (file: File, sourceLanguage: string, targetLanguage: string, options?: {
+    preserveFormatting?: boolean;
+  }): Promise<TranslationResponse> => {
+    console.log('📤 Preparing document translation request:', {
+      fileName: file.name,
+      fileSize: file.size,
+      fileType: file.type,
+      sourceLanguage,
+      targetLanguage
+    });
+
+    const formData = new FormData();
+    formData.append('document', file);
+    formData.append('sourceLanguage', sourceLanguage);
+    formData.append('targetLanguage', targetLanguage);
+    if (options) {
+      formData.append('options', JSON.stringify(options));
+    }
+    
+    console.log('📦 FormData created, sending request to:', API_ENDPOINTS.TRANSLATION.TRANSLATE_DOCUMENT);
+    const response = await documentProcessingClient.post(API_ENDPOINTS.TRANSLATION.TRANSLATE_DOCUMENT, formData);
+    console.log('✅ Document translation response received:', response.data);
     return response.data;
   },
 };

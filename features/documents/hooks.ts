@@ -145,8 +145,18 @@ export const useSummarizeDocument = () => {
       toast.success('Document summarized successfully');
     },
     onError: (error: any) => {
-      const errorMessage = error?.message || 'Failed to summarize document';
-      toast.error(errorMessage);
+      // Check if it's a timeout error
+      const isTimeout = error?.code === 'ECONNABORTED' || 
+                       error?.message?.includes('timeout') || 
+                       error?.message?.includes('socket hang up') ||
+                       error?.message?.includes('Network Error');
+      
+      if (isTimeout) {
+        toast.error('Document summarization is taking longer than expected. Please wait...');
+      } else {
+        const errorMessage = error?.message || 'Failed to summarize document';
+        toast.error(errorMessage);
+      }
     },
   });
 };
@@ -158,6 +168,30 @@ export const useSearchDocuments = () => {
     onError: (error: any) => {
       const errorMessage = error?.message || 'Failed to search documents';
       toast.error(errorMessage);
+    },
+  });
+};
+
+// Hook to summarize uploaded document directly
+export const useDocumentSummarizer = () => {
+  return useMutation({
+    mutationFn: documentCalls.summarizeUploadedDocument,
+    onSuccess: (data) => {
+      toast.success('Document summarized successfully');
+    },
+    onError: (error: any) => {
+      // Check if it's a timeout error
+      const isTimeout = error?.code === 'ECONNABORTED' || 
+                       error?.message?.includes('timeout') || 
+                       error?.message?.includes('socket hang up') ||
+                       error?.message?.includes('Network Error');
+      
+      if (isTimeout) {
+        toast.error('Document summarization is taking longer than expected. Please wait...');
+      } else {
+        const errorMessage = error?.message || 'Failed to summarize document';
+        toast.error(errorMessage);
+      }
     },
   });
 };

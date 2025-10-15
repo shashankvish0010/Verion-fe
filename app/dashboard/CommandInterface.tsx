@@ -104,6 +104,9 @@ const CommandInterface = () => {
         [s3Key]: true
       }));
 
+      // Show processing message
+      console.log('Processing document summarization...');
+
       // Call the summarization API
       const result = await summarizeDocument.mutateAsync({ 
         s3Key, 
@@ -115,8 +118,18 @@ const CommandInterface = () => {
         ...prev,
         [s3Key]: result.summary
       }));
-    } catch (error) {
+    } catch (error: any) {
       console.error('Summarization failed:', error);
+      
+      // Check if it's a timeout error and show appropriate message
+      const isTimeout = error?.code === 'ECONNABORTED' || 
+                       error?.message?.includes('timeout') || 
+                       error?.message?.includes('socket hang up') ||
+                       error?.message?.includes('Network Error');
+      
+      if (isTimeout) {
+        console.log('Summarization is taking longer than expected. The process may still be running in the background.');
+      }
     } finally {
       // Mark this document as no longer being processed
       setProcessingDocuments(prev => ({
@@ -146,10 +159,11 @@ const CommandInterface = () => {
       href: "/upload"
     },
     { 
-      icon: Search, 
-      label: "Search Documents", 
-      description: "Find relevant files instantly",
-      color: "secondary"
+      icon: FileBarChart, 
+      label: "Document Summarizer", 
+      description: "Get AI summaries of documents",
+      color: "secondary",
+      href: "/document-summarizer"
     },
     { 
       icon: PenTool, 

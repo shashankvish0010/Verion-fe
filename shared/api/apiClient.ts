@@ -51,6 +51,7 @@ export const API_ENDPOINTS = {
     DRAFT: '/api/v1/documents/draft',
     REDRAFT: '/api/v1/documents/redraft',
     SUMMARIZE: '/api/v1/documents/summarize',
+    SUMMARIZE_UPLOAD: '/api/v1/documents/summarize-upload',
     SEARCH: '/api/v1/documents/search/documents',
   },
   UPLOADS: {
@@ -84,6 +85,7 @@ export const API_ENDPOINTS = {
     LANGUAGES: '/api/v1/translation/languages',
     BATCH: '/api/v1/translation/batch',
     DETECT: '/api/v1/translation/detect',
+    TRANSLATE_DOCUMENT: '/api/v1/translation/translate-document',
   },
 } as const;
 
@@ -221,6 +223,12 @@ const createDocumentProcessingClient = (): AxiosInstance => {
       if (token && config.headers) {
         config.headers.Authorization = `Bearer ${token}`
       }
+      
+      // If the data is FormData, remove Content-Type header to let browser set it with boundary
+      if (config.data instanceof FormData) {
+        delete config.headers['Content-Type']
+      }
+      
       return config
     },
     (error) => {

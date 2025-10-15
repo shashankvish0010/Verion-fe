@@ -166,3 +166,42 @@ export const useBatchTranslation = () => {
   };
 };
 
+export const useDocumentTranslation = () => {
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [translationResult, setTranslationResult] = useState<TranslationResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const translateDocument = useCallback(async (file: File, sourceLanguage: string, targetLanguage: string, options?: {
+    preserveFormatting?: boolean;
+  }) => {
+    setIsTranslating(true);
+    setError(null);
+    setTranslationResult(null);
+
+    try {
+      const result = await translationCalls.translateDocument(file, sourceLanguage, targetLanguage, options);
+      setTranslationResult(result);
+      return result;
+    } catch (err: any) {
+      const errorMessage = err.response?.data?.message || err.message || 'Document translation failed';
+      setError(errorMessage);
+      throw new Error(errorMessage);
+    } finally {
+      setIsTranslating(false);
+    }
+  }, []);
+
+  const clearResult = useCallback(() => {
+    setTranslationResult(null);
+    setError(null);
+  }, []);
+
+  return {
+    isTranslating,
+    translationResult,
+    error,
+    translateDocument,
+    clearResult,
+  };
+};
+

@@ -6,19 +6,18 @@ import {
   MessageSquare, 
   MoreHorizontal, 
   Trash2, 
-  Archive, 
   Edit3,
   Check,
   X
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { 
   useChatSessions, 
   useCreateSession, 
   useDeleteSession, 
   useUpdateSession,
-  useArchiveSession,
   ChatSession 
 } from '@/features/chat-sessions';
 
@@ -32,12 +31,13 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
   const [editingSession, setEditingSession] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [hoveredSession, setHoveredSession] = useState<string | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
 
   const { data: sessionsData, isLoading } = useChatSessions();
   const createSession = useCreateSession();
   const deleteSession = useDeleteSession();
   const updateSession = useUpdateSession();
-  const archiveSession = useArchiveSession();
 
   const sessions = sessionsData?.data || [];
 
@@ -72,18 +72,17 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
   };
 
   const handleDelete = (sessionId: string) => {
-    if (confirm('Are you sure you want to delete this chat?')) {
-      deleteSession.mutate(sessionId);
-      if (currentSessionId === sessionId) {
-        onSessionSelect(null);
-      }
-    }
+    setSessionToDelete(sessionId);
+    setDeleteConfirmOpen(true);
   };
 
-  const handleArchive = (sessionId: string) => {
-    archiveSession.mutate(sessionId);
-    if (currentSessionId === sessionId) {
-      onSessionSelect(null);
+  const handleConfirmDelete = () => {
+    if (sessionToDelete) {
+      deleteSession.mutate(sessionToDelete);
+      if (currentSessionId === sessionToDelete) {
+        onSessionSelect(null);
+      }
+      setSessionToDelete(null);
     }
   };
 
@@ -211,17 +210,6 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
                           <Button
                             size="sm"
                             variant="glass"
-                            className="h-6 w-6 p-0"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleArchive(session.id);
-                            }}
-                          >
-                            <Archive className="w-3 h-3" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="glass"
                             className="h-6 w-6 p-0 text-destructive hover:text-destructive"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -247,6 +235,19 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
           {sessions.length} of 20 chats used
         </div>
       </div>
+
+      {/* Confirmation Dialog */}
+      <ConfirmationDialog
+        isOpen={deleteConfirmOpen}
+        onClose={() => setDeleteConfirmOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Chat"
+        description="Are you sure you want to delete this chat? This action cannot be undone."
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="destructive"
+        isLoading={deleteSession.isPending}
+      />
     </div>
   );
 }

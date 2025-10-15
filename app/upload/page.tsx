@@ -42,6 +42,7 @@ export default function UploadPage() {
   const folderInputRef = useRef<HTMLInputElement | null>(null)
   const [localFiles, setLocalFiles] = useState<LocalFile[]>([])
   const [isUploading, setIsUploading] = useState(false)
+  const [unsupportedFiles, setUnsupportedFiles] = useState<string[]>([])
 
   const { start } = useParallelUploads({
     initialConcurrency: 10,
@@ -74,15 +75,50 @@ export default function UploadPage() {
     }
     
     const next: LocalFile[] = []
+    const unsupportedFiles: string[] = []
+    
     Array.from(files).forEach((file) => {
       const ext = Object.keys(ACCEPT).find((k) => file.name.toLowerCase().endsWith(k))
       const contentType = ext ? (ACCEPT as any)[ext] : file.type
       if (!Object.values(ACCEPT).includes(contentType)) {
-        toast.error(`Unsupported file: ${file.name}`)
+        unsupportedFiles.push(file.name)
         return
       }
       next.push({ file, progress: 0, status: 'idle' })
     })
+    
+    // Show feedback for unsupported files
+    if (unsupportedFiles.length > 0) {
+      const supportedCount = next.length
+      const unsupportedCount = unsupportedFiles.length
+      
+      if (supportedCount > 0) {
+        toast.success(
+          `${supportedCount} supported files selected. ${unsupportedCount} unsupported files skipped.`,
+          { duration: 4000 }
+        )
+        
+        if (unsupportedCount <= 5) {
+          toast.error(
+            `Skipped: ${unsupportedFiles.join(', ')}`,
+            { duration: 6000 }
+          )
+        } else {
+          toast.error(
+            `Skipped ${unsupportedCount} unsupported files: ${unsupportedFiles.slice(0, 3).join(', ')}...`,
+            { duration: 6000 }
+          )
+        }
+      } else {
+        toast.error(
+          `No supported files selected. Supported formats: PDF, DOC, DOCX, XLS, XLSX, ICS.`,
+          { duration: 6000 }
+        )
+        return
+      }
+    }
+    
+    setUnsupportedFiles(unsupportedFiles)
     setLocalFiles(next)
     // Start immediately after selection
     startUpload(next)
@@ -98,13 +134,15 @@ export default function UploadPage() {
     }
     
     const next: LocalFile[] = []
+    const unsupportedFiles: string[] = []
     const folderName = files[0]?.webkitRelativePath?.split('/')[0] || 'Selected Folder'
     
     Array.from(files).forEach((file) => {
       const ext = Object.keys(ACCEPT).find((k) => file.name.toLowerCase().endsWith(k))
       const contentType = ext ? (ACCEPT as any)[ext] : file.type
       if (!Object.values(ACCEPT).includes(contentType)) {
-        toast.error(`Unsupported file: ${file.name}`)
+        // Collect unsupported files instead of showing individual toasts
+        unsupportedFiles.push(file.name)
         return
       }
       // Preserve folder structure in the file path
@@ -117,10 +155,41 @@ export default function UploadPage() {
       })
     })
     
-    if (next.length > 0) {
+    // Show comprehensive feedback
+    if (unsupportedFiles.length > 0) {
+      const supportedCount = next.length
+      const unsupportedCount = unsupportedFiles.length
+      
+      if (supportedCount > 0) {
+        toast.success(
+          `Folder processed: ${supportedCount} supported files ready for upload. ${unsupportedCount} unsupported files skipped.`,
+          { duration: 5000 }
+        )
+        
+        // Show details about unsupported files
+        if (unsupportedCount <= 10) {
+          toast.error(
+            `Skipped files: ${unsupportedFiles.join(', ')}`,
+            { duration: 8000 }
+          )
+        } else {
+          toast.error(
+            `Skipped ${unsupportedCount} unsupported files (showing first 10): ${unsupportedFiles.slice(0, 10).join(', ')}...`,
+            { duration: 8000 }
+          )
+        }
+      } else {
+        toast.error(
+          `No supported files found in folder. Supported formats: PDF, DOC, DOCX, XLS, XLSX, ICS. Found: ${unsupportedFiles.slice(0, 5).join(', ')}${unsupportedFiles.length > 5 ? '...' : ''}`,
+          { duration: 8000 }
+        )
+        return
+      }
+    } else if (next.length > 0) {
       toast.success(`Selected ${next.length} files from "${folderName}" folder`)
     }
     
+    setUnsupportedFiles(unsupportedFiles)
     setLocalFiles(next)
     // Start immediately after selection
     startUpload(next)
@@ -165,6 +234,7 @@ export default function UploadPage() {
 
   const clearAllFiles = () => {
     setLocalFiles([])
+    setUnsupportedFiles([])
     toast.success('All files cleared')
   }
 
@@ -446,6 +516,44 @@ export default function UploadPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Unsupported Files Section */}
+          {unsupportedFiles.length > 0 && (
+            <div className="mt-6 space-y-4">
+              <div className="rounded-xl border p-4" style={{ backgroundColor: 'var(--destructive)', borderColor: 'var(--destructive)', opacity: 0.1 }}>
+                <div className="flex items-center gap-3 mb-3">
+                  <AlertTriangle className="w-5 h-5 flex-shrink-0" style={{ color: 'var(--destructive)' }} />
+                  <div>
+                    <h3 className="text-sm font-medium" style={{ color: 'var(--destructive)' }}>
+                      {unsupportedFiles.length} Unsupported File{unsupportedFiles.length > 1 ? 's' : ''} Skipped
+                    </h3>
+                    <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>
+                      These files were not uploaded because they are not in a supported format.
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {unsupportedFiles.slice(0, 10).map((fileName, idx) => (
+                    <div key={idx} className="flex items-center gap-2 text-xs" style={{ color: 'var(--muted-foreground)' }}>
+                      <X className="w-3 h-3 flex-shrink-0" style={{ color: 'var(--destructive)' }} />
+                      <span className="truncate">{fileName}</span>
+                    </div>
+                  ))}
+                  {unsupportedFiles.length > 10 && (
+                    <div className="text-xs" style={{ color: 'var(--muted-foreground)' }}>
+                      ... and {unsupportedFiles.length - 10} more files
+                    </div>
+                  )}
+                </div>
+                <div className="mt-3 p-3 rounded-lg" style={{ backgroundColor: 'var(--background)' }}>
+                  <p className="text-xs font-medium mb-1" style={{ color: 'var(--foreground)' }}>Supported formats:</p>
+                  <p className="text-xs" style={{ color: 'var(--muted-foreground)' }}>
+                    PDF, DOC, DOCX, XLS, XLSX, ICS
+                  </p>
+                </div>
+              </div>
             </div>
           )}
         </div>

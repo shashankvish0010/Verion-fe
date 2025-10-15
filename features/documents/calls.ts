@@ -130,6 +130,23 @@ export const documentCalls = {
     return response.data;
   },
 
+  // Summarize uploaded document directly
+  summarizeUploadedDocument: async (file: File): Promise<any> => {
+    console.log('📤 Preparing to upload file:', {
+      name: file.name,
+      type: file.type,
+      size: file.size
+    });
+    
+    const formData = new FormData();
+    formData.append('document', file);
+    
+    console.log('📦 FormData created, sending request...');
+    const response = await documentProcessingClient.post(API_ENDPOINTS.DOCUMENTS.SUMMARIZE_UPLOAD, formData);
+    console.log('✅ Response received:', response.data);
+    return response.data;
+  },
+
   // Search documents by title/metadata
   searchDocuments: async (searchRequest: {
     query: string;
