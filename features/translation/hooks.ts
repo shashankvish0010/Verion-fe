@@ -24,12 +24,14 @@ export const useTranslation = () => {
     setTranslationResult(null);
 
     try {
-      const result = await translationCalls.translateText({
+      // Use translateExtractedText for chunked processing to avoid 30s timeout
+      const result = await translationCalls.translateExtractedText(
         text,
-        sourceLanguage,
+        sourceLanguage || 'auto',
         targetLanguage,
+        'Direct Text Input', // fileName for logging
         options
-      });
+      );
       setTranslationResult(result);
       return result;
     } catch (err: any) {
