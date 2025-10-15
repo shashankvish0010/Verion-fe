@@ -165,7 +165,7 @@ export default function DocumentSummarizerPage() {
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center gap-4">
             <Button
-              variant="ghost"
+              variant="glass"
               size="sm"
               onClick={() => router.back()}
               className="gap-2"
@@ -238,7 +238,7 @@ export default function DocumentSummarizerPage() {
                       </p>
                     </div>
                     <Button
-                      variant="ghost"
+                      variant="glass"
                       size="sm"
                       onClick={handleClear}
                       className="text-muted-foreground hover:text-destructive"
