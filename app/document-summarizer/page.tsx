@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,6 +25,7 @@ interface FileWithPreview extends File {
 
 export default function DocumentSummarizerPage() {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const [selectedFile, setSelectedFile] = useState<FileWithPreview | null>(null);
   const [summary, setSummary] = useState<string>('');
@@ -97,6 +98,8 @@ export default function DocumentSummarizerPage() {
       handleFileSelect(files[0]);
     }
   };
+
+  const onPick = () => fileInputRef.current?.click();
 
   const handleSummarize = async () => {
     if (!selectedFile) return;
@@ -214,18 +217,19 @@ export default function DocumentSummarizerPage() {
                   <p className="text-sm text-muted-foreground mb-4">
                     or click to browse files
                   </p>
-                  <input
-                    type="file"
-                    accept=".pdf,.doc,.docx,.txt,.rtf"
-                    onChange={handleFileInput}
-                    className="hidden"
-                    id="file-upload"
-                  />
-                  <label htmlFor="file-upload" className="cursor-pointer">
-                    <Button type="button">
-                      Choose File
-                    </Button>
-                  </label>
+                   <input
+                     ref={fileInputRef}
+                     type="file"
+                     accept=".pdf,.doc,.docx,.txt,.rtf"
+                     onChange={handleFileInput}
+                     className="hidden"
+                   />
+                   <Button 
+                     type="button"
+                     onClick={onPick}
+                   >
+                     Choose File
+                   </Button>
                 </div>
               ) : (
                 <div className="space-y-4">
