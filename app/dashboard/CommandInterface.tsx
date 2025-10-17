@@ -19,17 +19,40 @@ import {
   ArrowLeft,
   FileBarChart,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Paperclip,
+  X,
+  Globe,
+  File,
+  Eye,
+  MoreHorizontal,
+  Download
 } from "lucide-react";
 import { useChatHistory, useSendMessage, type ChatMessage, useDownloadFile, useSummarizeDocument } from "@/features/ai-chat";
 import ChatSidebar from "@/components/ChatSidebar";
 import { 
   useSessionMessages,
   useSendMessage as useSessionSendMessage,
-  useCreateSession
+  useCreateSession,
+  useAttachDocument,
+  useDetachDocument,
+  useDetachAllDocuments,
+  useAttachDocuments,
+  useChatSessions
 } from "@/features/chat-sessions";
 import { useQueryClient } from "@tanstack/react-query";
 import { extractS3KeyFromUrl, getFilenameFromS3Key } from "@/lib/s3-utils";
+
+// Utility function to truncate file names
+const truncateFileName = (fileName: string, maxLength: number): string => {
+  if (fileName.length <= maxLength) return fileName;
+  
+  const extension = fileName.split('.').pop();
+  const nameWithoutExt = fileName.substring(0, fileName.lastIndexOf('.'));
+  const truncatedName = nameWithoutExt.substring(0, maxLength - 4); // -4 for "..."
+  
+  return `${truncatedName}...${extension ? `.${extension}` : ''}`;
+};
 
 const CommandInterface = () => {
   const [prompt, setPrompt] = useState("");
@@ -38,15 +61,27 @@ const CommandInterface = () => {
   const [expandedSources, setExpandedSources] = useState<{ [messageId: string]: boolean }>({});
   const [documentSummaries, setDocumentSummaries] = useState<{ [s3Key: string]: string }>({});
   const [processingDocuments, setProcessingDocuments] = useState<{ [s3Key: string]: boolean }>({});
+  const [searchMode, setSearchMode] = useState<'all' | 'document'>('all');
+  const [isUploadingDoc, setIsUploadingDoc] = useState(false);
+  const [showDocumentsModal, setShowDocumentsModal] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const queryClient = useQueryClient();
   
   // Use session-based chat instead of the old chat history
   const { data: messagesData, isLoading: messagesLoading } = useSessionMessages(currentSessionId || '');
+  const { data: sessionsData } = useChatSessions();
   const sendMessage = useSessionSendMessage();
   const createSession = useCreateSession();
   const downloadFile = useDownloadFile();
   const summarizeDocument = useSummarizeDocument();
+  const attachDocument = useAttachDocument();
+  const detachDocument = useDetachDocument();
+  const detachAllDocuments = useDetachAllDocuments();
+  const attachDocuments = useAttachDocuments();
+  
+  // Get current session data
+  const currentSession = sessionsData?.data?.find(s => s.id === currentSessionId);
 
   // Enhanced download function using presigned URLs
   const handleDownloadFile = async (s3Url: string, fileName: string) => {
@@ -195,6 +230,196 @@ const CommandInterface = () => {
     },
   ];
 
+  // Handle document upload (single or multiple files)
+  const handleDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    
+    setIsUploadingDoc(true);
+    try {
+      let sessionId = currentSessionId;
+      
+      // If no current session (main dashboard), create a new one
+      if (!sessionId) {
+        const newSession = await createSession.mutateAsync({
+          title: `Chat with ${files.length} document${files.length > 1 ? 's' : ''}`,
+          description: `Document-focused chat session`
+        });
+        sessionId = newSession.data.id;
+        setCurrentSessionId(sessionId);
+        setHasMessages(true);
+        
+        // Invalidate sessions list to show the new session
+        queryClient.invalidateQueries({ queryKey: ['chat-sessions', 'sessions'] });
+      }
+      
+      // Process each file individually to allow partial success
+      const uploadResults = await Promise.allSettled(
+        files.map(async (file) => {
+          try {
+            const formData = new FormData();
+            formData.append('document', file);
+            
+            const uploadResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/v1/documents/upload-and-process`, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token')}`,
+              },
+              body: formData,
+            });
+            
+            if (!uploadResponse.ok) {
+              throw new Error(`HTTP ${uploadResponse.status}: Failed to upload ${file.name}`);
+            }
+            
+            const uploadData = await uploadResponse.json();
+            
+            if (!uploadData.success) {
+              throw new Error(uploadData.message || `Upload failed for ${file.name}`);
+            }
+            
+            return {
+              success: true,
+              data: {
+                docId: uploadData.data.docId,
+                docName: uploadData.data.fileName,
+                s3Key: uploadData.data.s3Key
+              },
+              fileName: file.name
+            };
+          } catch (error: any) {
+            console.error(`Upload failed for ${file.name}:`, error);
+            return {
+              success: false,
+              error: error.message,
+              fileName: file.name
+            };
+          }
+        })
+      );
+      
+      // Separate successful and failed uploads
+      const successfulUploads = uploadResults
+        .filter((result): result is PromiseFulfilledResult<{ success: true; data: any; fileName: string }> => 
+          result.status === 'fulfilled' && result.value.success
+        )
+        .map(result => result.value.data);
+      
+      const failedUploads = uploadResults
+        .filter((result): result is PromiseFulfilledResult<{ success: false; error: string; fileName: string }> => 
+          result.status === 'fulfilled' && !result.value.success
+        )
+        .map(result => ({ fileName: result.value.fileName, error: result.value.error }));
+      
+      // If we have successful uploads, attach them to the session
+      if (successfulUploads.length > 0) {
+        if (successfulUploads.length === 1) {
+          await attachDocument.mutateAsync({
+            sessionId: sessionId,
+            request: successfulUploads[0]
+          });
+        } else {
+          await attachDocuments.mutateAsync({
+            sessionId: sessionId,
+            request: { documents: successfulUploads }
+          });
+        }
+        
+        // Automatically switch to document mode
+        setSearchMode('document');
+      }
+      
+      // Show results to user
+      if (successfulUploads.length > 0 && failedUploads.length === 0) {
+        // All successful
+        alert(`✅ All ${successfulUploads.length} document${successfulUploads.length > 1 ? 's' : ''} attached successfully! Chat is now searching within these documents.`);
+      } else if (successfulUploads.length > 0 && failedUploads.length > 0) {
+        // Partial success
+        const failedList = failedUploads.map(f => `• ${f.fileName}: ${f.error}`).join('\n');
+        alert(`⚠️ Partial success!\n\n✅ ${successfulUploads.length} document${successfulUploads.length > 1 ? 's' : ''} attached successfully\n❌ ${failedUploads.length} failed:\n${failedList}\n\nChat is now searching within the successfully attached documents.`);
+      } else {
+        // All failed
+        const failedList = failedUploads.map(f => `• ${f.fileName}: ${f.error}`).join('\n');
+        throw new Error(`All uploads failed:\n${failedList}`);
+      }
+      
+    } catch (error: any) {
+      console.error('Document upload error:', error);
+      alert(`❌ Failed to attach documents:\n\n${error.message}`);
+    } finally {
+      setIsUploadingDoc(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  // Handle document detachment
+  const handleDetachDocument = async (docId: string) => {
+    if (!currentSessionId) return;
+    
+    try {
+      await detachDocument.mutateAsync({ sessionId: currentSessionId, docId });
+      // If this was the last document, switch to all documents mode
+      if (currentSession?.attachedDocuments?.length === 1) {
+        setSearchMode('all');
+      }
+    } catch (error: any) {
+      console.error('Document detach error:', error);
+      alert(`Failed to detach document: ${error.message}`);
+    }
+  };
+
+  // Handle detaching all documents
+  const handleDetachAllDocuments = async () => {
+    if (!currentSessionId) return;
+    
+    try {
+      await detachAllDocuments.mutateAsync(currentSessionId);
+      setSearchMode('all');
+      alert('All documents detached from chat. Now searching across all documents.');
+    } catch (error: any) {
+      console.error('Detach all documents error:', error);
+      alert(`Failed to detach all documents: ${error.message}`);
+    }
+  };
+
+  // Handle document download
+  const handleDocumentDownload = async (s3Key: string, fileName: string) => {
+    try {
+      // Generate a presigned URL for download
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/v1/documents/download-url`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`,
+        },
+        body: JSON.stringify({ s3Key }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to get download URL');
+      }
+
+      const data = await response.json();
+      
+      if (data.success && data.data.downloadUrl) {
+        // Create a temporary link and trigger download
+        const link = document.createElement('a');
+        link.href = data.data.downloadUrl;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        throw new Error(data.message || 'Failed to get download URL');
+      }
+    } catch (error: any) {
+      console.error('Document download error:', error);
+      alert(`Failed to download document: ${error.message}`);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prompt.trim()) return;
@@ -202,7 +427,8 @@ const CommandInterface = () => {
     console.log('Debug - Before submit:', {
       currentSessionId,
       hasMessages,
-      prompt
+      prompt,
+      searchMode
     });
     
     // Test backend connectivity first
@@ -218,13 +444,15 @@ const CommandInterface = () => {
     try {
       const response = await sendMessage.mutateAsync({ 
         message: prompt,
-        sessionId: currentSessionId || undefined
+        sessionId: currentSessionId || undefined,
+        searchMode: searchMode
       });
       
       console.log('Debug - After submit response:', {
         response: response.data,
         currentSessionId,
-        hasMessages
+        hasMessages,
+        searchMode
       });
       
       // If this was a new chat, navigate to the created session
@@ -374,6 +602,27 @@ const CommandInterface = () => {
                         : 'bg-card text-foreground border border-border/60'
                     }`}>
                       <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                      
+                      {/* Active Documents Indicator */}
+                      {message.activeDocuments && message.activeDocuments.length > 0 && (
+                        <div className="mt-3 pt-3 border-t border-border/30">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
+                            <File className="w-3 h-3" />
+                            <span>Active documents when sent:</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {message.activeDocuments.map((doc: any, index: number) => (
+                              <span
+                                key={doc.docId}
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-background/30 rounded text-xs font-medium"
+                              >
+                                <File className="w-3 h-3" />
+                                {doc.docName}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       
                       {/* Display source clauses for assistant messages */}
                       {message.type === 'assistant' && message.sources && message.sources.length > 0 && (
@@ -571,13 +820,140 @@ const CommandInterface = () => {
 
             {/* Input Area */}
             <div className="flex-shrink-0 border-t border-border/30 p-4">
+              {/* Document Upload and Toggle */}
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Attached Documents Display - Compact View */}
+                  {currentSession?.attachedDocuments && currentSession.attachedDocuments.length > 0 && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {/* Show first 2 documents */}
+                      {currentSession.attachedDocuments.slice(0, 2).map((doc, index) => (
+                        <div key={doc.docId} className="flex items-center gap-2 px-3 py-2 bg-primary/10 border border-primary/20 rounded-lg text-sm">
+                          <File className="w-4 h-4 text-primary" />
+                          <span 
+                            className="text-foreground font-medium truncate max-w-[120px]" 
+                            title={doc.docName}
+                          >
+                            {truncateFileName(doc.docName, 15)}
+                          </span>
+                          <button
+                            onClick={() => handleDetachDocument(doc.docId)}
+                            className="ml-2 text-muted-foreground hover:text-destructive transition-colors"
+                            title="Remove this document"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                      
+                      {/* Show "+X more" button if there are more than 2 documents */}
+                      {currentSession.attachedDocuments.length > 2 && (
+                        <Button
+                          type="button"
+                          variant="glass"
+                          size="sm"
+                          onClick={() => setShowDocumentsModal(true)}
+                          className="gap-2 px-3 py-2 bg-muted/50 hover:bg-muted/70 text-foreground"
+                          title={`View all ${currentSession.attachedDocuments.length} documents`}
+                        >
+                          <MoreHorizontal className="w-4 h-4" />
+                          +{currentSession.attachedDocuments.length - 2} more
+                        </Button>
+                      )}
+                      
+                      {/* Detach All Button */}
+                      {currentSession.attachedDocuments.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="glass"
+                          size="sm"
+                          onClick={handleDetachAllDocuments}
+                          className="gap-2 text-destructive hover:text-destructive"
+                          title="Remove all documents"
+                        >
+                          <X className="w-4 h-4" />
+                          Remove All
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  
+                  {/* Document Upload Button */}
+                  {currentSessionId && (
+                    <>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".pdf,.doc,.docx,.txt"
+                        multiple
+                        onChange={handleDocumentUpload}
+                        className="hidden"
+                      />
+                      <Button
+                        type="button"
+                        variant="glass"
+                        size="sm"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploadingDoc}
+                        className="gap-2"
+                        title="Attach documents to chat with them"
+                      >
+                        <Paperclip className="w-4 h-4" />
+                        {isUploadingDoc ? 'Uploading...' : 'Attach Documents'}
+                      </Button>
+                    </>
+                  )}
+                </div>
+                
+                {/* Search Mode Toggle */}
+                {currentSession?.attachedDocuments && currentSession.attachedDocuments.length > 0 && (
+                  <div className="flex items-center gap-2 px-3 py-2 bg-muted/30 rounded-lg">
+                    <span className="text-xs text-muted-foreground font-medium">Search in:</span>
+                    <div className="flex items-center gap-1 bg-background rounded-md p-1">
+                      <button
+                        onClick={() => setSearchMode('document')}
+                        className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                          searchMode === 'document'
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                        title="Search only in attached documents"
+                      >
+                        <div className="flex items-center gap-1">
+                          <File className="w-3 h-3" />
+                          Documents ({currentSession.attachedDocuments.length})
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => setSearchMode('all')}
+                        className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                          searchMode === 'all'
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                        title="Search across all documents"
+                      >
+                        <div className="flex items-center gap-1">
+                          <Globe className="w-3 h-3" />
+                          All Docs
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              
               <form onSubmit={handleSubmit} className="relative">
                 <div className="flex items-end space-x-2">
                   <div className="flex-1">
                     <Input
                       value={prompt}
                       onChange={(e) => setPrompt(e.target.value)}
-                      placeholder="Ask me to analyze documents, draft legal content, or find specific information..."
+                      placeholder={
+                        currentSession?.attachedDocuments && currentSession.attachedDocuments.length > 0 && searchMode === 'document'
+                          ? `Ask questions about the ${currentSession.attachedDocuments.length} attached document${currentSession.attachedDocuments.length > 1 ? 's' : ''} (persistent for this chat)...`
+                          : "Ask me to analyze documents, draft legal content, or find specific information..."
+                      }
                       className="min-h-[44px] pr-12 resize-none"
                       disabled={sendMessage.isPending}
                     />
@@ -616,6 +992,9 @@ const CommandInterface = () => {
                 </div>
             <h2 className="text-2xl font-semibold text-foreground">Legal AI Command Center</h2>
             <p className="text-sm text-muted-foreground">Process, analyze, and work with your legal documents using AI</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              💡 Tip: Click the <Paperclip className="w-3 h-3 inline mx-1" /> button to attach a document for focused chat
+            </p>
           </div>
           
           <form onSubmit={handleSubmit} className="relative">
@@ -623,9 +1002,37 @@ const CommandInterface = () => {
               <Input
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Ask me to analyze documents, draft legal content, or find specific information..."
-                className="w-full h-14 px-6 pr-16 text-base bg-card/60 backdrop-blur-xl border border-border/60 focus:border-primary/60 rounded-xl text-foreground placeholder:text-muted-foreground"
+                placeholder="Ask me to analyze documents, draft legal content, or attach a document to chat with it..."
+                className="w-full h-14 px-6 pr-20 text-base bg-card/60 backdrop-blur-xl border border-border/60 focus:border-primary/60 rounded-xl text-foreground placeholder:text-muted-foreground"
               />
+              
+              {/* Hidden file input for document upload */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx,.txt"
+                onChange={handleDocumentUpload}
+                className="hidden"
+              />
+              
+              {/* Document Upload Button */}
+              <Button
+                type="button"
+                variant="glass"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingDoc}
+                className="absolute right-16 top-2 h-10 px-3"
+                title="Attach a document to start a focused chat"
+              >
+                {isUploadingDoc ? (
+                  <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <Paperclip className="w-4 h-4" />
+                )}
+              </Button>
+              
+              {/* Submit Button */}
                <Button 
                  type="submit"
                  size="sm"
@@ -676,6 +1083,105 @@ const CommandInterface = () => {
             </div>
           </div>
         )}
+
+      {/* Documents Modal */}
+      {showDocumentsModal && currentSession?.attachedDocuments && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-background rounded-lg shadow-xl max-w-3xl w-full max-h-[80vh] overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-6 border-b border-border">
+              <div className="flex items-center gap-3">
+                <File className="w-5 h-5 text-primary" />
+                <h2 className="text-lg font-semibold text-foreground">
+                  Attached Documents ({currentSession.attachedDocuments.length})
+                </h2>
+              </div>
+              <button
+                onClick={() => setShowDocumentsModal(false)}
+                className="text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="p-6 overflow-y-auto max-h-[60vh]">
+              <div className="grid gap-3">
+                {currentSession.attachedDocuments.map((doc, index) => (
+                  <div key={doc.docId} className="flex items-start justify-between p-4 bg-muted/30 rounded-lg border border-border/50 gap-4">
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0 mt-1">
+                        <File className="w-5 h-5 text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h3 
+                          className="font-medium text-foreground break-words leading-tight" 
+                          title={doc.docName}
+                        >
+                          {truncateFileName(doc.docName, 30)}
+                        </h3>
+                        <p className="text-sm text-muted-foreground mt-1">
+                          Uploaded {new Date(doc.uploadedAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <Button
+                        variant="glass"
+                        size="sm"
+                        onClick={() => handleDocumentDownload(doc.s3Key, doc.docName)}
+                        className="gap-2 text-primary hover:text-primary/80"
+                        title="Download document"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span className="hidden sm:inline">Download</span>
+                      </Button>
+                      <Button
+                        variant="glass"
+                        size="sm"
+                        onClick={() => handleDetachDocument(doc.docId)}
+                        className="gap-2 text-destructive hover:text-destructive/80"
+                        title="Remove document"
+                      >
+                        <X className="w-4 h-4" />
+                        <span className="hidden sm:inline">Remove</span>
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-between p-6 border-t border-border bg-muted/20">
+              <div className="text-sm text-muted-foreground">
+                Documents are persistent for this chat session
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="glass"
+                  onClick={() => setShowDocumentsModal(false)}
+                >
+                  Close
+                </Button>
+                {currentSession.attachedDocuments.length > 1 && (
+                  <Button
+                    variant="glass"
+                    onClick={() => {
+                      handleDetachAllDocuments();
+                      setShowDocumentsModal(false);
+                    }}
+                    className="gap-2 text-destructive hover:text-destructive"
+                  >
+                    <X className="w-4 h-4" />
+                    Remove All
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       </div>
     </div>
   );

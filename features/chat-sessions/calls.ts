@@ -1,6 +1,13 @@
 import { apiClient, aiChatClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
 // Types and Interfaces
+export interface AttachedDocument {
+  docId: string;
+  docName: string;
+  s3Key: string;
+  uploadedAt: string;
+}
+
 export interface ChatSession {
   id: string;
   title: string;
@@ -8,6 +15,7 @@ export interface ChatSession {
   status: 'active' | 'archived' | 'deleted';
   messageCount: number;
   lastMessageAt?: string;
+  attachedDocuments?: AttachedDocument[];
   createdAt: string;
   updatedAt: string;
 }
@@ -43,6 +51,7 @@ export interface ChatMessage {
       searchType?: 'vector' | 'text' | 'hybrid';
     };
   };
+  activeDocuments?: AttachedDocument[];
   createdAt: string;
 }
 
@@ -60,6 +69,7 @@ export interface UpdateSessionRequest {
 export interface SendMessageRequest {
   message: string;
   sessionId?: string;
+  searchMode?: 'all' | 'document'; // Toggle between all documents or chat-specific document
   searchOptions?: {
     tenantId?: string;
     docId?: string;
@@ -67,6 +77,16 @@ export interface SendMessageRequest {
     minScore?: number;
     searchType?: 'vector' | 'text' | 'hybrid';
   };
+}
+
+export interface AttachDocumentRequest {
+  docId: string;
+  docName?: string;
+  s3Key: string;
+}
+
+export interface AttachDocumentsRequest {
+  documents: AttachDocumentRequest[];
 }
 
 export interface SendMessageResponse {
@@ -147,6 +167,30 @@ export const chatSessionCalls = {
   // Send a message (this will use the existing AI chat endpoint but with session support)
   sendMessage: async (request: SendMessageRequest): Promise<SendMessageResponse> => {
     const response = await aiChatClient.post(API_ENDPOINTS.AI_CHAT.SEND_MESSAGE, request);
+    return response.data;
+  },
+
+  // Attach a document to a chat session
+  attachDocument: async (sessionId: string, request: AttachDocumentRequest): Promise<{ success: boolean; message: string; data: ChatSession }> => {
+    const response = await apiClient.post(`/api/v1/chat-sessions/sessions/${sessionId}/attach-document`, request);
+    return response.data;
+  },
+
+  // Detach a specific document from a chat session
+  detachDocument: async (sessionId: string, docId: string): Promise<{ success: boolean; message: string; data: ChatSession }> => {
+    const response = await apiClient.delete(`/api/v1/chat-sessions/sessions/${sessionId}/detach-document/${docId}`);
+    return response.data;
+  },
+
+  // Detach all documents from a chat session
+  detachAllDocuments: async (sessionId: string): Promise<{ success: boolean; message: string; data: ChatSession }> => {
+    const response = await apiClient.delete(`/api/v1/chat-sessions/sessions/${sessionId}/detach-all-documents`);
+    return response.data;
+  },
+
+  // Attach multiple documents to a chat session
+  attachDocuments: async (sessionId: string, request: AttachDocumentsRequest): Promise<{ success: boolean; message: string; data: { session: ChatSession; addedCount: number; errors?: string[] } }> => {
+    const response = await apiClient.post(`/api/v1/chat-sessions/sessions/${sessionId}/attach-documents`, request);
     return response.data;
   },
 };

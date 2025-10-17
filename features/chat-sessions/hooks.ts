@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { chatSessionCalls, ChatSession, CreateSessionRequest, UpdateSessionRequest, SendMessageRequest } from './calls';
+import { chatSessionCalls, ChatSession, CreateSessionRequest, UpdateSessionRequest, SendMessageRequest, AttachDocumentRequest, AttachDocumentsRequest } from './calls';
 
 // Query keys
 export const chatSessionKeys = {
@@ -114,6 +114,69 @@ export const useSendMessage = () => {
       if (data.data.sessionId) {
         queryClient.invalidateQueries({ queryKey: chatSessionKeys.messages(data.data.sessionId) });
       }
+    },
+  });
+};
+
+// Hook to attach a document to a chat session
+export const useAttachDocument = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ sessionId, request }: { sessionId: string; request: AttachDocumentRequest }) =>
+      chatSessionCalls.attachDocument(sessionId, request),
+    onSuccess: (data, variables) => {
+      // Update the specific session in cache
+      queryClient.setQueryData(chatSessionKeys.session(variables.sessionId), data);
+      // Invalidate sessions list to refetch
+      queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
+    },
+  });
+};
+
+// Hook to detach a specific document from a chat session
+export const useDetachDocument = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ sessionId, docId }: { sessionId: string; docId: string }) => 
+      chatSessionCalls.detachDocument(sessionId, docId),
+    onSuccess: (data, variables) => {
+      // Update the specific session in cache
+      queryClient.setQueryData(chatSessionKeys.session(variables.sessionId), data);
+      // Invalidate sessions list to refetch
+      queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
+    },
+  });
+};
+
+// Hook to detach all documents from a chat session
+export const useDetachAllDocuments = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (sessionId: string) => chatSessionCalls.detachAllDocuments(sessionId),
+    onSuccess: (data, variables) => {
+      // Update the specific session in cache
+      queryClient.setQueryData(chatSessionKeys.session(variables), data);
+      // Invalidate sessions list to refetch
+      queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
+    },
+  });
+};
+
+// Hook to attach multiple documents to a chat session
+export const useAttachDocuments = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ sessionId, request }: { sessionId: string; request: AttachDocumentsRequest }) =>
+      chatSessionCalls.attachDocuments(sessionId, request),
+    onSuccess: (data, variables) => {
+      // Update the specific session in cache
+      queryClient.setQueryData(chatSessionKeys.session(variables.sessionId), data.session);
+      // Invalidate sessions list to refetch
+      queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
     },
   });
 };
