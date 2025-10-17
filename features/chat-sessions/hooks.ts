@@ -174,7 +174,7 @@ export const useAttachDocuments = () => {
       chatSessionCalls.attachDocuments(sessionId, request),
     onSuccess: (data, variables) => {
       // Update the specific session in cache
-      queryClient.setQueryData(chatSessionKeys.session(variables.sessionId), data.session);
+      queryClient.setQueryData(chatSessionKeys.session(variables.sessionId), data.data.session);
       // Invalidate sessions list to refetch
       queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
     },
