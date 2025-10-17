@@ -1002,7 +1002,7 @@ const CommandInterface = () => {
               <Input
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Ask me to analyze documents, draft legal content, or attach a document to chat with it..."
+                placeholder="Ask me to analyze documents, draft legal content, or attach documents to chat with them..."
                 className="w-full h-14 px-6 pr-20 text-base bg-card/60 backdrop-blur-xl border border-border/60 focus:border-primary/60 rounded-xl text-foreground placeholder:text-muted-foreground"
               />
               
@@ -1011,6 +1011,7 @@ const CommandInterface = () => {
                 ref={fileInputRef}
                 type="file"
                 accept=".pdf,.doc,.docx,.txt"
+                multiple
                 onChange={handleDocumentUpload}
                 className="hidden"
               />
@@ -1023,7 +1024,7 @@ const CommandInterface = () => {
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploadingDoc}
                 className="absolute right-16 top-2 h-10 px-3"
-                title="Attach a document to start a focused chat"
+                title="Attach documents to start a focused chat"
               >
                 {isUploadingDoc ? (
                   <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
