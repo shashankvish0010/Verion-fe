@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,13 +15,21 @@ import {
   X,
   Loader2
 } from 'lucide-react';
-import { useTextExtractor, useTextSummarizer } from '@/features/documents/hooks';
+import { useSummarizeFile, useSummaryStatus, useUserSummaries } from '@/features/documents/hooks';
 import { toast } from 'react-hot-toast';
 import { getErrorMessage } from '@/lib/errorMessages';
 
 interface FileWithPreview extends File {
   id: string;
   preview?: string;
+  uploadItemId?: string;
+}
+
+interface SummaryData {
+  summary: string | null;
+  status: 'pending' | 'processing' | 'completed' | 'failed';
+  error: string | null;
+  updatedAt: Date | null;
 }
 
 interface ErrorInfo {
@@ -75,16 +83,52 @@ export default function DocumentSummarizerPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const [selectedFile, setSelectedFile] = useState<FileWithPreview | null>(null);
-  const [extractedText, setExtractedText] = useState<string>('');
   const [summary, setSummary] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [currentStep, setCurrentStep] = useState<'idle' | 'extracting' | 'summarizing'>('idle');
+  const [currentStep, setCurrentStep] = useState<'idle' | 'uploading' | 'processing'>('idle');
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string>('');
   const [userFriendlyError, setUserFriendlyError] = useState<any>(null);
+  const [uploadItemId, setUploadItemId] = useState<string | null>(null);
 
-  const textExtractor = useTextExtractor();
-  const textSummarizer = useTextSummarizer();
+  const summarizeFile = useSummarizeFile();
+  const { data: summaryStatus, isLoading: isSummaryLoading } = useSummaryStatus(uploadItemId || '');
+  const { data: userSummaries, isError: summariesError } = useUserSummaries();
+
+  // Check authentication on mount
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/login');
+    }
+  }, [router]);
+
+  // Monitor summary status and update UI (polls every 5 seconds)
+  useEffect(() => {
+    if (summaryStatus?.data) {
+      const { summary, status, error, updatedAt } = summaryStatus.data;
+      
+      console.log('📊 Summary status update:', { status, updatedAt });
+      
+      if (status === 'completed' && summary) {
+        setSummary(summary);
+        setProgress(100);
+        setIsProcessing(false);
+        setCurrentStep('idle');
+        toast.success('Document summary completed!');
+      } else if (status === 'failed') {
+        setError(error || 'Summary generation failed');
+        setIsProcessing(false);
+        setCurrentStep('idle');
+        toast.error('Summary generation failed');
+      } else if (status === 'processing') {
+        setIsProcessing(true);
+        setCurrentStep('processing');
+        // Animate progress between 50-90% while processing
+        setProgress((prev) => Math.min(prev + 5, 90));
+      }
+    }
+  }, [summaryStatus]);
 
   // File size limit: 10MB
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -149,11 +193,11 @@ export default function DocumentSummarizerPage() {
     });
 
     setSelectedFile(fileWithPreview);
-    setExtractedText('');
     setSummary('');
     setError('');
     setUserFriendlyError(null);
     setCurrentStep('idle');
+    setUploadItemId(null);
   };
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -172,32 +216,24 @@ export default function DocumentSummarizerPage() {
     setProgress(0);
     setError('');
     setSummary('');
-    setExtractedText('');
+    setUserFriendlyError(null);
 
     try {
-      // Step 1: Extract text from document
-      setCurrentStep('extracting');
-      setProgress(10);
+      // Upload file and start summarization in one step
+      setCurrentStep('uploading');
+      setProgress(20);
       
-      const extractResult = await textExtractor.mutateAsync(selectedFile);
-      setExtractedText(extractResult.data.text);
+      const result = await summarizeFile.mutateAsync(selectedFile);
+      const newUploadItemId = result.data.uploadItemId;
+      
+      setUploadItemId(newUploadItemId);
       setProgress(50);
+      setCurrentStep('processing');
       
-      // Step 2: Summarize the extracted text
-      setCurrentStep('summarizing');
-      setProgress(60);
-      
-      const summaryResult = await textSummarizer.mutateAsync({
-        text: extractResult.data.text,
-        fileName: selectedFile.name
-      });
-      
-      setSummary(summaryResult.data.summary);
-      setProgress(100);
+      // The polling will automatically start once uploadItemId is set
       
     } catch (error: any) {
       handleError(error);
-    } finally {
       setIsProcessing(false);
       setCurrentStep('idle');
     }
@@ -219,12 +255,12 @@ export default function DocumentSummarizerPage() {
 
   const handleClear = () => {
     setSelectedFile(null);
-    setExtractedText('');
     setSummary('');
     setError('');
     setUserFriendlyError(null);
     setProgress(0);
     setCurrentStep('idle');
+    setUploadItemId(null);
   };
 
   const formatFileSize = (bytes: number) => {
@@ -234,6 +270,7 @@ export default function DocumentSummarizerPage() {
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
+
 
   return (
     <div className="min-h-screen bg-background">
@@ -329,16 +366,21 @@ export default function DocumentSummarizerPage() {
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-sm">
                         <span>
-                          {currentStep === 'extracting' && 'Extracting text from document...'}
-                          {currentStep === 'summarizing' && 'Generating summary...'}
+                          {currentStep === 'uploading' && 'Uploading document...'}
+                          {currentStep === 'processing' && 'Generating summary...'}
                           {currentStep === 'idle' && 'Processing...'}
                         </span>
                         <span>{Math.round(progress)}%</span>
                       </div>
                       <Progress value={progress} className="w-full" />
                       <div className="text-xs text-muted-foreground">
-                        {currentStep === 'extracting' && 'This may take a moment for complex documents with OCR...'}
-                        {currentStep === 'summarizing' && 'Analyzing extracted text...'}
+                        {currentStep === 'uploading' && 'Sending your document to the server...'}
+                        {currentStep === 'processing' && (
+                          <div className="flex items-center gap-2">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            AI is extracting text and generating summary... (Checking status every 5 seconds)
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -401,31 +443,11 @@ export default function DocumentSummarizerPage() {
                     <Button
                       onClick={handleDownload}
                       variant="glass"
-                      className="flex-1"
+                      className="w-full"
                     >
                       <Download className="w-4 h-4 mr-2" />
                       Download Summary
                     </Button>
-                    {extractedText && (
-                      <Button
-                        onClick={() => {
-                          const blob = new Blob([extractedText], { type: 'text/plain' });
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement('a');
-                          a.href = url;
-                          a.download = `extracted-text-${selectedFile?.name || 'document'}.txt`;
-                          document.body.appendChild(a);
-                          a.click();
-                          document.body.removeChild(a);
-                          URL.revokeObjectURL(url);
-                        }}
-                        variant="glass"
-                        className="flex-1"
-                      >
-                        <FileText className="w-4 h-4 mr-2" />
-                        Download Text
-                      </Button>
-                    )}
                   </div>
                 </div>
               ) : (
@@ -437,6 +459,62 @@ export default function DocumentSummarizerPage() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Previous Summaries Section */}
+        {userSummaries?.data && userSummaries.data.length > 0 && !summariesError && (
+          <Card className="mt-8">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileText className="w-5 h-5" />
+                Previous Summaries
+              </CardTitle>
+              <CardDescription>
+                Your previously generated document summaries
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {userSummaries?.data?.map((summaryItem: any) => (
+                  <div key={summaryItem.id} className="border rounded-lg p-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="font-medium truncate">{summaryItem.fileName}</h4>
+                      <div className="flex items-center gap-2">
+                        <span className={`text-xs px-2 py-1 rounded ${
+                          summaryItem.status === 'completed' ? 'bg-green-100 text-green-800' :
+                          summaryItem.status === 'processing' ? 'bg-blue-100 text-blue-800' :
+                          summaryItem.status === 'failed' ? 'bg-red-100 text-red-800' :
+                          'bg-gray-100 text-gray-800'
+                        }`}>
+                          {summaryItem.status}
+                        </span>
+                        {summaryItem.updatedAt && (
+                          <span className="text-xs text-muted-foreground">
+                            {new Date(summaryItem.updatedAt).toLocaleDateString()}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {summaryItem.status === 'completed' && summaryItem.summary && (
+                      <div className="text-sm text-muted-foreground">
+                        <p className="line-clamp-3">{summaryItem.summary}</p>
+                      </div>
+                    )}
+                    {summaryItem.status === 'failed' && summaryItem.error && (
+                      <div className="text-sm text-red-600">
+                        <p>Error: {summaryItem.error}</p>
+                      </div>
+                    )}
+                    {summaryItem.status === 'processing' && (
+                      <div className="text-sm text-blue-600">
+                        <p>Summary is being generated...</p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* File Type Support */}
         <Card className="mt-8">

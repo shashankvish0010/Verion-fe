@@ -121,12 +121,28 @@ export const documentCalls = {
     return response.data;
   },
 
-  // Summarize a document
-  summarizeDocument: async (summarizeRequest: {
-    s3Key: string;
-    fileName?: string;
-  }): Promise<any> => {
-    const response = await documentProcessingClient.post(API_ENDPOINTS.DOCUMENTS.SUMMARIZE, summarizeRequest);
+  // Upload file and start document summarization
+  summarizeFile: async (file: File): Promise<any> => {
+    const formData = new FormData();
+    formData.append('document', file);
+    
+    const response = await documentProcessingClient.post('/api/v1/documents/summarize-file', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return response.data;
+  },
+
+  // Get summary status for a specific upload item
+  getSummaryStatus: async (uploadItemId: string): Promise<any> => {
+    const response = await apiClient.get(`/api/v1/documents/summary/${uploadItemId}`);
+    return response.data;
+  },
+
+  // Get all summaries for the current user
+  getUserSummaries: async (): Promise<any> => {
+    const response = await apiClient.get('/api/v1/documents/summaries');
     return response.data;
   },
 

@@ -135,29 +135,53 @@ export const useRedraftDocument = () => {
   });
 };
 
-// Hook to summarize a document
-export const useSummarizeDocument = () => {
+// Hook to upload file and start document summarization
+export const useSummarizeFile = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: documentCalls.summarizeDocument,
+    mutationFn: documentCalls.summarizeFile,
     onSuccess: (data) => {
-      toast.success('Document summarized successfully');
+      toast.success('Document received. Summarization started...');
+      // Invalidate summaries to refetch the list
+      queryClient.invalidateQueries({ queryKey: ['user-summaries'] });
     },
     onError: (error: any) => {
-      // Check if it's a timeout error
-      const isTimeout = error?.code === 'ECONNABORTED' || 
-                       error?.message?.includes('timeout') || 
-                       error?.message?.includes('socket hang up') ||
-                       error?.message?.includes('Network Error');
-      
-      if (isTimeout) {
-        toast.error('Document summarization is taking longer than expected. Please wait...');
-      } else {
-        const errorMessage = error?.message || 'Failed to summarize document';
-        toast.error(errorMessage);
-      }
+      const errorMessage = error?.message || 'Failed to start document summarization';
+      toast.error(errorMessage);
     },
+  });
+};
+
+// Hook to get summary status for a specific upload item
+export const useSummaryStatus = (uploadItemId: string) => {
+  return useQuery({
+    queryKey: ['summary-status', uploadItemId],
+    queryFn: () => documentCalls.getSummaryStatus(uploadItemId),
+    enabled: !!uploadItemId,
+    refetchInterval: (query: any) => {
+      // Poll every 5 seconds if processing, stop if completed or failed
+      const status = query?.data?.data?.status;
+      return status === 'processing' ? 5000 : false; // 5 seconds
+    },
+    staleTime: 0, // Always refetch
+  });
+};
+
+// Hook to get all user summaries
+export const useUserSummaries = () => {
+  return useQuery({
+    queryKey: ['user-summaries'],
+    queryFn: documentCalls.getUserSummaries,
+    staleTime: 30 * 1000, // 30 seconds
+    gcTime: 5 * 60 * 1000, // 5 minutes
+    retry: (failureCount, error: any) => {
+      // Don't retry on 401 (unauthorized) errors
+      if (error?.response?.status === 401) {
+        return false;
+      }
+      return failureCount < 2;
+    }
   });
 };
 
