@@ -137,7 +137,8 @@ export default function DocumentSummarizerPage() {
     'text/plain',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'text/rtf'
+    'text/rtf',
+    'text/csv'
   ];
 
   const validateFile = (file: File): string | null => {
@@ -145,7 +146,7 @@ export default function DocumentSummarizerPage() {
       return `File size must be less than ${MAX_FILE_SIZE / (1024 * 1024)}MB`;
     }
     if (!ALLOWED_TYPES.includes(file.type)) {
-      return 'Only PDF, DOC, DOCX, TXT, and RTF files are supported';
+      return 'Only PDF, DOC, DOCX, TXT, CSV, and RTF files are supported';
     }
     return null;
   };
@@ -331,7 +332,7 @@ export default function DocumentSummarizerPage() {
                    <input
                      ref={fileInputRef}
                      type="file"
-                     accept=".pdf,.doc,.docx,.txt,.rtf"
+                     accept=".pdf,.doc,.docx,.txt,.csv,.rtf"
                      onChange={handleFileInput}
                      className="hidden"
                    />
@@ -538,6 +539,10 @@ export default function DocumentSummarizerPage() {
               <div className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-green-500" />
                 <span>TXT</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <span>CSV</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-green-500" />

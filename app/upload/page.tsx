@@ -22,6 +22,7 @@ const ACCEPT = {
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   '.ics': 'text/calendar',
   '.txt': 'text/plain',
+  '.csv': 'text/csv',
 }
 
 const MAX_FRONTEND_FILES = 1000
@@ -112,7 +113,7 @@ export default function UploadPage() {
         }
       } else {
         toast.error(
-          `No supported files selected. Supported formats: PDF, DOC, DOCX, XLS, XLSX, ICS, TXT.`,
+          `No supported files selected. Supported formats: PDF, DOC, DOCX, XLS, XLSX, ICS, TXT, CSV.`,
           { duration: 6000 }
         )
         return

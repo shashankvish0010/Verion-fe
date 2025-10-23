@@ -101,7 +101,7 @@ export const getErrorMessage = (error: any): ErrorInfo => {
     return {
       title: 'Unsupported File Type',
       message: 'This file format is not supported.',
-      suggestion: 'Please upload a PDF, Word document (.doc/.docx), text file (.txt), or RTF file.',
+      suggestion: 'Please upload a PDF, Word document (.doc/.docx), text file (.txt), CSV file (.csv), or RTF file.',
       icon: '📋'
     };
   }
