@@ -35,6 +35,15 @@ export interface DeleteResponse {
 export const documentCalls = {
   // Upload document
   uploadDocument: async (file: File): Promise<UploadResponse> => {
+    const FILE_SIZE_THRESHOLD = 100 * 1024 * 1024; // 100MB
+    
+    // For large files (> 100MB), use direct S3 upload
+    if (file.size > FILE_SIZE_THRESHOLD) {
+      console.log(`📊 Large file detected (${Math.round(file.size / (1024 * 1024))}MB), using direct S3 upload...`);
+      return await documentCalls.uploadLargeDocument(file);
+    }
+    
+    // For smaller files, use standard upload
     const formData = new FormData();
     formData.append('document', file);
     
@@ -51,6 +60,15 @@ export const documentCalls = {
     file: File,
     onProgress?: (percent: number) => void
   ): Promise<UploadResponse> => {
+    const FILE_SIZE_THRESHOLD = 100 * 1024 * 1024; // 100MB
+    
+    // For large files (> 100MB), use direct S3 upload
+    if (file.size > FILE_SIZE_THRESHOLD) {
+      console.log(`📊 Large file detected (${Math.round(file.size / (1024 * 1024))}MB), using direct S3 upload...`);
+      return await documentCalls.uploadLargeDocument(file, onProgress);
+    }
+    
+    // For smaller files, use standard upload
     const formData = new FormData();
     formData.append('document', file);
 
@@ -65,6 +83,86 @@ export const documentCalls = {
       },
     });
     return response.data;
+  },
+
+  // Upload large files directly to S3
+  uploadLargeDocument: async (
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<UploadResponse> => {
+    try {
+      // Step 1: Get presigned URL (10% progress)
+      onProgress?.(10);
+      const presignedResponse = await apiClient.post('/api/v1/upload/presigned-large', {
+        fileName: file.name,
+        contentType: file.type,
+        fileSize: file.size
+      });
+
+      const { uploadUrl, objectKey } = presignedResponse.data.data;
+      console.log('✅ Got presigned URL:', { objectKey });
+
+      // Step 2: Upload directly to S3 (10-80% progress)
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+
+        xhr.upload.addEventListener('progress', (event) => {
+          if (event.lengthComputable) {
+            const uploadProgress = (event.loaded / event.total) * 70; // 70% of total
+            onProgress?.(10 + uploadProgress);
+          }
+        });
+
+        xhr.addEventListener('load', () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(new Error(`Upload failed with status ${xhr.status}`));
+          }
+        });
+
+        xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
+        xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
+
+        xhr.open('PUT', uploadUrl);
+        xhr.setRequestHeader('Content-Type', file.type);
+        xhr.send(file);
+      });
+
+      console.log('✅ File uploaded to S3');
+      onProgress?.(85);
+
+      // Step 3: Trigger processing (85% progress)
+      const processingResponse = await apiClient.post('/api/v1/upload/trigger-processing', {
+        objectKey,
+        fileSize: file.size,
+        requiresOCR: file.type === 'application/pdf' // Assume PDFs need OCR
+      });
+
+      console.log('✅ Processing triggered');
+      onProgress?.(100);
+
+      // Return in the same format as standard upload
+      return {
+        success: true,
+        message: processingResponse.data.message,
+        data: {
+          document: {
+            id: objectKey,
+            name: file.name,
+            type: file.type,
+            size: file.size,
+            uploadedAt: new Date(),
+            status: 'processing',
+            url: objectKey
+          }
+        }
+      };
+
+    } catch (error: any) {
+      console.error('❌ Large file upload failed:', error);
+      throw error;
+    }
   },
 
   // Get user documents

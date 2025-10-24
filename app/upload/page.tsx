@@ -26,6 +26,7 @@ const ACCEPT = {
 }
 
 const MAX_FRONTEND_FILES = 1000
+const LARGE_FILE_THRESHOLD = 100 * 1024 * 1024 // 100MB - files larger than this use direct S3 upload
 
 async function runWithConcurrency<T>(work: Array<() => Promise<T>>, limit: number) {
   const queue = [...work]
@@ -78,6 +79,7 @@ export default function UploadPage() {
     
     const next: LocalFile[] = []
     const unsupportedFiles: string[] = []
+    const largeFiles: string[] = []
     
     Array.from(files).forEach((file) => {
       const ext = Object.keys(ACCEPT).find((k) => file.name.toLowerCase().endsWith(k))
@@ -86,8 +88,24 @@ export default function UploadPage() {
         unsupportedFiles.push(file.name)
         return
       }
+      // Track large files
+      if (file.size > LARGE_FILE_THRESHOLD) {
+        largeFiles.push(file.name)
+      }
       next.push({ file, progress: 0, status: 'idle' })
     })
+    
+    // Notify user about large files that will use direct S3 upload
+    if (largeFiles.length > 0) {
+      const fileSizesMB = largeFiles.map(name => {
+        const file = Array.from(files).find(f => f.name === name)
+        return file ? Math.round(file.size / (1024 * 1024)) : 0
+      })
+      toast.success(
+        `${largeFiles.length} large file(s) detected (${fileSizesMB.join('MB, ')}MB). Using direct S3 upload for faster processing.`,
+        { duration: 5000 }
+      )
+    }
     
     // Show feedback for unsupported files
     if (unsupportedFiles.length > 0) {
