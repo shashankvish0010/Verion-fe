@@ -23,6 +23,12 @@ const ACCEPT = {
   '.ics': 'text/calendar',
   '.txt': 'text/plain',
   '.csv': 'text/csv',
+  // Image file types
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
 }
 
 const MAX_FRONTEND_FILES = 1000
