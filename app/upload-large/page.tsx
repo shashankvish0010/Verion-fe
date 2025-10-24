@@ -325,7 +325,7 @@ export default function UploadLargePage() {
                           fileInputRef.current.value = '';
                         }
                       }}
-                      variant="outline"
+                      variant="glass"
                       className="w-full"
                     >
                       Try Again
@@ -356,7 +356,7 @@ export default function UploadLargePage() {
 
         {/* Back Button */}
         <div className="mt-6">
-          <Button variant="outline" onClick={() => router.push('/dashboard')}>
+          <Button variant="glass" onClick={() => router.push('/dashboard')}>
             ← Back to Dashboard
           </Button>
         </div>
