@@ -160,24 +160,19 @@ export default function TranscribeAudioPage() {
   }
 
   return (
-    <div className="relative min-h-screen bg-background">
-      {/* Top-right actions */}
-      <div className="absolute right-6 top-6 z-20">
+    <div className="h-screen flex flex-col bg-background overflow-hidden">
+      {/* Header */}
+      <div className="w-full border-b border-border bg-background flex items-center justify-between px-6 py-4">
+        <div className="flex items-center gap-4">
+          <h1 className="text-lg font-semibold text-foreground">Transcribe Audio</h1>
+        </div>
         <Button variant="glass" size="sm" onClick={logout} className="gap-2">
           <LogOut className="h-4 w-4" />
           Logout
         </Button>
       </div>
-
-      {/* Background accents */}
-      <div className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-32 right-0 h-80 w-80 rounded-full blur-3xl opacity-30 bg-gradient-accent" />
-        <div className="absolute -bottom-24 left-0 h-72 w-72 rounded-full blur-3xl opacity-20 bg-gradient-primary" />
-      </div>
-
-      {/* Content */}
-      <div className="max-w-4xl mx-auto px-6 md:px-8 pt-12 md:pt-16">
-        <div className="text-center mb-8">
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-4xl mx-auto px-6 py-6">
           <div className="flex items-center justify-center gap-3 mb-4">
             <div className="p-3 rounded-full bg-primary/10">
               <Mic className="w-8 h-8 text-primary" />
@@ -192,7 +187,7 @@ export default function TranscribeAudioPage() {
         <div className="grid md:grid-cols-2 gap-8">
           {/* Audio Input Section */}
           <div className="space-y-6">
-            <div className="bg-card/50 backdrop-blur-sm border border-border/30 rounded-xl p-6">
+            <div className="bg-card border border-border rounded-xl p-6">
               <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
                 <FileAudio className="w-5 h-5" />
                 Audio Input
@@ -200,7 +195,7 @@ export default function TranscribeAudioPage() {
 
               {/* File Upload */}
               <div className="space-y-4">
-                <div className="border-2 border-dashed border-border/30 rounded-lg p-6 text-center">
+                <div className="border-2 border-dashed border-border rounded-lg p-6 text-center">
                   <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
                   <p className="text-sm text-muted-foreground mb-3">
                     Upload an audio file (MP3, WAV, M4A, etc.)
@@ -299,7 +294,7 @@ export default function TranscribeAudioPage() {
 
           {/* Transcription Output Section */}
           <div className="space-y-6">
-            <div className="bg-card/50 backdrop-blur-sm border border-border/30 rounded-xl p-6">
+            <div className="bg-card border border-border rounded-xl p-6">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold">Transcription Result</h2>
                 {transcriptionResult?.data.transcription && (

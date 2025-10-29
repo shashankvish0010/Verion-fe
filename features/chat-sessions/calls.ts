@@ -69,7 +69,7 @@ export interface UpdateSessionRequest {
 export interface SendMessageRequest {
   message: string;
   sessionId?: string;
-  searchMode?: 'all' | 'document'; // Toggle between all documents or chat-specific document
+  searchMode?: 'all' | 'document' | 'web'; // Toggle between all documents, chat-specific document, or web search
   searchOptions?: {
     tenantId?: string;
     docId?: string;

@@ -1,30 +1,901 @@
 'use client'
 
-import CommandInterface from './CommandInterface'
+import { useState, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useLogout } from '@/features/auth'
-import { LogOut } from 'lucide-react'
+import { 
+  useSessionMessages,
+  useChatSessions,
+  useCreateSession,
+  useSendMessage as useSessionSendMessage,
+  useAttachDocuments,
+  useDetachDocument
+} from '@/features/chat-sessions'
+import { documentCalls } from '@/features/documents/calls'
+import { 
+  LogOut, 
+  History, 
+  X, 
+  Search,
+  Globe,
+  Database,
+  BookOpen,
+  ChevronDown,
+  Settings,
+  Send,
+  Sparkles,
+  Paperclip,
+  ChevronLeft,
+  Eye,
+  ExternalLink
+} from 'lucide-react'
+import ChatSidebar from '@/components/ChatSidebar'
+import FileBrowserTree from '@/components/FileBrowser/FileBrowserTree'
+import { useFileBrowser } from '@/features/file-browser/fileBrowserHooks'
+import { fileBrowserApi } from '@/features/file-browser/fileBrowserApi'
+import { FileItem } from '@/features/file-browser/types'
 
 export default function DashboardPage() {
   const { logout } = useLogout()
+  const [showChatHistory, setShowChatHistory] = useState(false)
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<FileItem[]>([])
+  const [isSearching, setIsSearching] = useState(false)
+  const [activeSearchMode, setActiveSearchMode] = useState<'web' | 'database' | 'docs'>('database')
+  const [isUploadingDoc, setIsUploadingDoc] = useState(false)
+  const [prompt, setPrompt] = useState('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([])
+  const [isSourcesCollapsed, setIsSourcesCollapsed] = useState(false)
+  const [expandedSources, setExpandedSources] = useState<{ [messageId: string]: boolean }>({})
+  
+  const { state, toggleFolder, treeData, isLoading: treeLoading } = useFileBrowser()
+  
+  // Helper function to render markdown-like formatting (mainly for **bold**)
+  const renderMarkdown = (text: string) => {
+    // Simple regex to convert **text** to <strong>text</strong>
+    const parts = text.split(/(\*\*.*?\*\*)/g)
+    return parts.map((part, index) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        const boldText = part.slice(2, -2)
+        return <strong key={index}>{boldText}</strong>
+      }
+      return <span key={index}>{part}</span>
+    })
+  }
+  
+  const toggleSourceExpansion = (messageId: string) => {
+    setExpandedSources(prev => ({
+      ...prev,
+      [messageId]: !prev[messageId]
+    }))
+  }
+
+  // Handle search in legal sources sidebar
+  const handleSearch = async (query: string) => {
+    if (!query.trim()) {
+      setSearchResults([])
+      return
+    }
+
+    setIsSearching(true)
+    try {
+      const searchResult = await fileBrowserApi.searchFiles(query, {}, 20)
+      setSearchResults(searchResult.results)
+    } catch (error) {
+      console.error('Search error:', error)
+      setSearchResults([])
+    } finally {
+      setIsSearching(false)
+    }
+  }
+
+  // Debounced search
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      handleSearch(searchQuery)
+    }, 300)
+
+    return () => clearTimeout(timeoutId)
+  }, [searchQuery])
+
+  // Generate fresh presigned URL for document viewing
+  const generateViewUrl = async (s3Key: string) => {
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/v1/documents/download-url`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`,
+        },
+        body: JSON.stringify({ s3Key }),
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to generate view URL')
+      }
+
+      const data = await response.json()
+      
+      if (data.success && data.data.downloadUrl) {
+        return data.data.downloadUrl
+      } else {
+        throw new Error(data.message || 'Failed to generate view URL')
+      }
+    } catch (error: any) {
+      console.error('Document view URL generation error:', error)
+      throw error
+    }
+  }
+
+  const handleViewDocument = async (source: any) => {
+    try {
+      // Use s3_key if available, otherwise fall back to s3_url
+      const s3Key = source.s3_key || source.doc_id
+      
+      if (!s3Key) {
+        alert('Document key not available for viewing')
+        return
+      }
+
+      const viewUrl = await generateViewUrl(s3Key)
+      window.open(viewUrl, '_blank')
+    } catch (error: any) {
+      console.error('Failed to view document:', error)
+      alert(`Failed to open document: ${error.message}`)
+    }
+  }
+  const sendMessage = useSessionSendMessage()
+  const { data: sessionsData } = useChatSessions()
+  const createSession = useCreateSession()
+  const { data: sessionMessagesData } = useSessionMessages(currentSessionId || '')
+  const attachDocuments = useAttachDocuments()
+  const detachDocument = useDetachDocument()
+  
+  // Use session messages if we have a session
+  const messages = sessionMessagesData?.data?.messages || []
+  
+  const currentSession = sessionsData?.data?.find(s => s.id === currentSessionId)
+  const attachedDocuments = currentSession?.attachedDocuments || []
+  
+  const handleFolderClick = (path: string) => {
+    window.location.href = `/files?path=${path}`
+  }
+
+  const handleFolderExpand = (path: string, expanded: boolean) => {
+    if (expanded) {
+      toggleFolder(path)
+    } else {
+      toggleFolder(path)
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!prompt.trim()) return
+    
+    try {
+      let sessionId = currentSessionId
+      
+      // If no session, create one
+      if (!sessionId) {
+        const newSession = await createSession.mutateAsync({
+          title: prompt.substring(0, 50),
+          description: 'Chat session'
+        })
+        sessionId = newSession.data.id
+        setCurrentSessionId(sessionId)
+      }
+      
+      await sendMessage.mutateAsync({ 
+        message: prompt,
+        sessionId: sessionId || undefined,
+        searchMode: activeSearchMode === 'docs' ? 'document' : activeSearchMode === 'web' ? 'web' : 'all'
+      })
+      setPrompt('')
+    } catch (error) {
+      console.error('Failed to send message:', error)
+    }
+  }
+
+  const handleSessionSelect = (sessionId: string | null) => {
+    setCurrentSessionId(sessionId)
+    setShowChatHistory(false)
+  }
+
+  const handleNewChat = () => {
+    setCurrentSessionId(null)
+    setAttachedFiles([])
+  }
+
+  const handleFileAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (!files || files.length === 0) return
+
+    const fileArray = Array.from(files)
+    
+    try {
+      // Step 1: Create a session first if we don't have one
+      let sessionId = currentSessionId
+      if (!sessionId) {
+        const firstFileName = fileArray[0]?.name || 'Document'
+        const newSession = await createSession.mutateAsync({
+          title: `Chat with ${firstFileName}`,
+          description: 'Chat session with attached documents'
+        })
+        sessionId = newSession.data.id
+        setCurrentSessionId(sessionId)
+        
+        // Give React time to update the UI and show the chat window
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+
+      // Step 2: Now start uploading with loading state
+      setIsUploadingDoc(true)
+      const uploadedDocuments = []
+
+      // Upload and process each file for chat search
+      for (const file of fileArray) {
+        try {
+          const uploadData = await documentCalls.uploadAndProcess(file)
+          
+          if (uploadData.success && uploadData.data) {
+            const { docId, s3Key, fileName } = uploadData.data
+            
+            uploadedDocuments.push({
+              docId: docId,
+              docName: fileName,
+              s3Key: s3Key
+            })
+          }
+        } catch (uploadError: any) {
+          console.error('Failed to upload file:', file.name, uploadError)
+          const errorMsg = uploadError?.response?.data?.message || uploadError?.message || 'Upload failed'
+          alert(`Failed to upload ${file.name}: ${errorMsg}`)
+        }
+      }
+
+      // Step 3: Attach uploaded documents to the session
+      if (uploadedDocuments.length > 0 && sessionId) {
+        try {
+          await attachDocuments.mutateAsync({
+            sessionId: sessionId,
+            request: { documents: uploadedDocuments }
+          })
+          // Update UI to show attached documents
+          setAttachedFiles(prev => [...prev, ...fileArray])
+        } catch (attachError: any) {
+          console.error('Failed to attach documents to session:', attachError)
+          alert(`Documents uploaded but failed to attach: ${attachError.message}`)
+        }
+      }
+    } catch (error: any) {
+      console.error('Failed to attach documents:', error)
+      const errorMsg = error?.response?.data?.message || error?.message || 'Failed to attach documents'
+      alert(`Failed to attach documents: ${errorMsg}`)
+    } finally {
+      setIsUploadingDoc(false)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    }
+  }
+
+  const searchModes = [
+    {
+      id: 'web',
+      title: 'Web search',
+      description: 'Leverage the web to perform deep research on any topic',
+      icon: Globe,
+      active: activeSearchMode === 'web'
+    },
+    {
+      id: 'database',
+      title: 'Database search',
+      description: "Search your project or organization's databases",
+      icon: Database,
+      active: activeSearchMode === 'database'
+    },
+    {
+      id: 'docs',
+      title: 'Chat with docs',
+      description: 'Chat with your uploaded documents',
+      icon: BookOpen,
+      active: activeSearchMode === 'docs'
+    }
+  ]
+
   return (
-    <div className="relative min-h-screen bg-background">
-      {/* Top-right actions */}
-      <div className="absolute right-6 top-6 z-20">
+    <div className="h-screen flex flex-col bg-background overflow-hidden relative">
+      {/* Top Navbar - Full Width */}
+      <div className="w-full border-b border-border bg-background flex items-center justify-between px-6 py-4">
+        <h1 className="text-lg font-semibold text-foreground">Kim & Bae</h1>
+        
+        <div className="flex items-center gap-2">
+          <Button 
+            variant="glass" 
+            size="sm" 
+            onClick={() => setShowChatHistory(true)}
+            className="gap-2"
+          >
+            <History className="h-4 w-4" />
+            Chat history
+          </Button>
         <Button variant="glass" size="sm" onClick={logout} className="gap-2">
           <LogOut className="h-4 w-4" />
           Logout
         </Button>
       </div>
-      {/* Subtle background accents */}
-      <div className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-32 right-0 h-80 w-80 rounded-full blur-3xl opacity-30 bg-gradient-accent" />
-        <div className="absolute -bottom-24 left-0 h-72 w-72 rounded-full blur-3xl opacity-20 bg-gradient-primary" />
       </div>
 
-      {/* Content */}
-      <div className="w-full min-h-screen pt-16">
-        <CommandInterface />
+      <div className="flex flex-1 overflow-hidden">
+        {/* Left Sidebar - Folder Tree */}
+        <div className="relative">
+          <div className={`${isSourcesCollapsed ? 'w-0' : 'w-[350px]'} flex-shrink-0 border-r border-border flex flex-col h-full transition-all duration-300 overflow-hidden`}>
+            {/* Collapse Toggle Button */}
+            <button
+              onClick={() => setIsSourcesCollapsed(!isSourcesCollapsed)}
+              className={`absolute z-10 top-1/2 -translate-y-1/2 w-8 h-12 bg-background border border-border rounded-r-lg flex items-center justify-center hover:bg-muted transition-all duration-300 ${isSourcesCollapsed ? 'left-0' : 'left-[350px]'}`}
+              title={isSourcesCollapsed ? 'Show legal sources' : 'Hide legal sources'}
+              style={{ transform: isSourcesCollapsed ? 'translateY(-50%)' : 'translate(-50%, -50%)' }}
+            >
+              <ChevronLeft className={`w-4 h-4 text-muted-foreground transition-transform ${isSourcesCollapsed ? 'rotate-180' : ''}`} />
+            </button>
+
+          <div className="flex flex-col h-full" style={{ display: isSourcesCollapsed ? 'none' : 'flex' }}>
+            {/* Header */}
+            <div className="p-4 border-b border-border">
+              <h2 className="text-lg font-semibold text-foreground mb-4">Legal sources</h2>
+
+            {/* Search */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                type="text"
+                placeholder="Search documents..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 pr-4 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          {/* Search Results or Folder Tree */}
+          <div className="flex-1 overflow-y-auto">
+            {searchQuery.trim() ? (
+              <div className="p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-medium text-foreground">Search Results</h3>
+                  {isSearching && (
+                    <div className="text-xs text-muted-foreground">Searching...</div>
+                  )}
+                </div>
+                
+                {searchResults.length > 0 ? (
+                  <div className="space-y-2">
+                    {searchResults.map((file) => (
+                      <div
+                        key={file.id}
+                        className="p-3 border border-border rounded-lg hover:bg-muted/30 transition-colors cursor-pointer"
+                        onClick={() => {
+                          // Handle file click - could open document or add to chat
+                          console.log('File clicked:', file.name)
+                        }}
+                      >
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1 min-w-0">
+                            <h4 className="text-sm font-medium text-foreground truncate">
+                              {file.name}
+                            </h4>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              {file.folderPath || 'Root'}
+                            </p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <span className="text-xs text-muted-foreground">
+                                {fileBrowserApi.formatFileSize(file.size)}
+                              </span>
+                              <span className="text-xs text-muted-foreground">•</span>
+                              <span className="text-xs text-muted-foreground">
+                                {(() => {
+                                  try {
+                                    const date = new Date(file.lastModified)
+                                    return isNaN(date.getTime()) ? 'Unknown date' : fileBrowserApi.formatDate(date)
+                                  } catch {
+                                    return 'Unknown date'
+                                  }
+                                })()}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            className="ml-2 p-1 text-muted-foreground hover:text-foreground"
+                            onClick={async (e) => {
+                              e.stopPropagation()
+                              try {
+                                const viewUrl = await generateViewUrl(file.objectKey)
+                                window.open(viewUrl, '_blank')
+                              } catch (error: any) {
+                                console.error('Failed to view document:', error)
+                                alert(`Failed to open document: ${error.message}`)
+                              }
+                            }}
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : !isSearching ? (
+                  <div className="text-center py-8">
+                    <p className="text-sm text-muted-foreground">No documents found</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Try a different search term
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+            <FileBrowserTree
+              folders={treeData}
+              expandedFolders={state.expandedFolders}
+              onFolderClick={handleFolderClick}
+              onFolderExpand={handleFolderExpand}
+              loading={treeLoading}
+              currentPath={state.currentPath}
+            />
+            )}
+          </div>
+          </div>
+          </div>
+        </div>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col h-full">
+        {messages.length > 0 || attachedDocuments.length > 0 ? (
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {/* Messages Area */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6 relative">
+              {/* Floating New Chat Button */}
+              <div className="sticky top-0 z-10 mb-4 flex justify-center">
+                <button
+                  onClick={handleNewChat}
+                  className="flex items-center gap-2 px-4 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted/80 bg-background/80 backdrop-blur-sm border border-border rounded-lg transition-all shadow-sm"
+                  title="Start new chat"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  New Chat
+                </button>
+              </div>
+              
+              {messages.length === 0 && attachedDocuments.length > 0 && (
+                <div className="text-center py-8">
+                  <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary/10 border border-primary/20 rounded-lg">
+                    <Paperclip className="w-4 h-4 text-primary" />
+                    <span className="text-sm text-foreground">
+                      {attachedDocuments.length} document{attachedDocuments.length !== 1 ? 's' : ''} attached. Start chatting to ask questions about them.
+                    </span>
+                  </div>
+                </div>
+              )}
+              {messages.map((message: any) => (
+                <div
+                  key={message.id}
+                  className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div className={`flex items-start space-x-4 max-w-[85%] ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      message.type === 'user' 
+                        ? 'bg-primary' 
+                        : 'bg-secondary'
+                    }`}>
+                      {message.type === 'user' ? (
+                        <span className="text-sm font-semibold text-primary-foreground">A</span>
+                      ) : (
+                        <span className="text-sm font-semibold text-secondary-foreground">K</span>
+                      )}
+                    </div>
+                    <div className={`rounded-lg px-4 py-3 ${
+                      message.type === 'user'
+                        ? 'bg-primary/10 text-foreground'
+                        : 'bg-card text-foreground border border-border'
+                    }`}>
+                      <div className="text-sm leading-relaxed whitespace-pre-wrap">
+                        {renderMarkdown(message.content)}
+                      </div>
+                      
+                      {/* Display source documents for assistant messages */}
+                      {message.type === 'assistant' && message.sources && message.sources.length > 0 && (
+                        <div className="mt-4 pt-4 border-t border-border/30">
+                          <div className="flex items-center gap-2 mb-3">
+                            <BookOpen className="w-4 h-4 text-muted-foreground" />
+                            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Source Documents</span>
+                          </div>
+                          <div className="space-y-2">
+                            {(() => {
+                              // Remove duplicate sources based on chunk_id
+                              const uniqueSources = message.sources.filter((source: any, index: number, self: any[]) => 
+                                index === self.findIndex((s: any) => s.chunk_id === source.chunk_id)
+                              )
+                              
+                              const isExpanded = expandedSources[message.id] || false
+                              const sourcesToShow = isExpanded ? uniqueSources : uniqueSources.slice(0, 3)
+                              
+                              // Group sources by document name
+                              const groupedSources = sourcesToShow.reduce((acc: any, source: any) => {
+                                const fileName = source.original_file_name || 'Unknown Document'
+                                if (!acc[fileName]) {
+                                  acc[fileName] = []
+                                }
+                                acc[fileName].push(source)
+                                return acc
+                              }, {})
+                              
+                              return Object.entries(groupedSources).map(([fileName, sources]: [string, any]) => (
+                                <div key={fileName} className="bg-muted/30 rounded-lg p-3 hover:bg-muted/50 transition-colors">
+                                  <div className="flex items-start justify-between gap-3 mb-2">
+                                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                                      <Paperclip className="w-3 h-3 text-primary flex-shrink-0" />
+                                      <span className="text-xs font-medium text-foreground truncate" title={fileName}>
+                                        {fileName}
+                                      </span>
+                                    </div>
+                                    {(sources[0]?.s3_key || sources[0]?.s3_url || sources[0]?.doc_id) && (
+                                      <button
+                                        onClick={() => handleViewDocument(sources[0])}
+                                        className="flex items-center gap-1 px-2 py-1 text-xs bg-primary/10 hover:bg-primary/20 text-primary rounded-md transition-colors flex-shrink-0"
+                                        title="View document"
+                                      >
+                                        <Eye className="w-3 h-3" />
+                                        View
+                                      </button>
+                                    )}
+                                  </div>
+                                  
+                                  {/* Show chunk previews */}
+                                  <div className="space-y-2">
+                                    {sources.slice(0, 2).map((source: any, idx: number) => (
+                                      <div key={`${source.chunk_id}-${idx}`} className="text-xs text-muted-foreground">
+                                        {source.text && (
+                                          <p className="leading-relaxed">
+                                            {source.text.length > 150 
+                                              ? `${source.text.substring(0, 150)}...` 
+                                              : source.text}
+                                          </p>
+                                        )}
+                                      </div>
+                                    ))}
+                                    {sources.length > 2 && !isExpanded && (
+                                      <p className="text-xs text-muted-foreground italic">
+                                        +{sources.length - 2} more chunk{(sources.length - 2) > 1 ? 's' : ''}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              ))
+                            })()}
+                            
+                            {/* Expand/collapse button */}
+                            {(() => {
+                              const uniqueSources = message.sources.filter((source: any, index: number, self: any[]) => 
+                                index === self.findIndex((s: any) => s.chunk_id === source.chunk_id)
+                              )
+                              const isExpanded = expandedSources[message.id] || false
+                              const hasMoreSources = uniqueSources.length > 3
+                              
+                              if (!hasMoreSources) return null
+                              
+                              return (
+                                <button
+                                  onClick={() => toggleSourceExpansion(message.id)}
+                                  className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 py-2 px-3 rounded-md hover:bg-muted/50"
+                                >
+                                  {isExpanded ? (
+                                    <>
+                                      <ChevronDown className="w-3 h-3 rotate-180" />
+                                      Show less
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ChevronDown className="w-3 h-3" />
+                                      +{uniqueSources.length - 3} more sources
+                                    </>
+                                  )}
+                                </button>
+                              )
+                            })()}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+              
+              {/* Loading indicator */}
+              {sendMessage.isPending && (
+                <div className="flex justify-start">
+                  <div className="flex items-start space-x-4">
+                    <div className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center flex-shrink-0">
+                      <span className="text-sm font-semibold text-secondary-foreground">K</span>
+                    </div>
+                    <div className="bg-card rounded-lg px-4 py-3">
+                      <div className="flex space-x-1">
+                        <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce"></div>
+                        <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
+                        <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            
+            {/* Attached Documents Display - ChatGPT Style */}
+            {attachedDocuments.length > 0 && (
+              <div className="border-t border-border bg-muted/30 px-4 py-3">
+                <div className="max-w-4xl mx-auto">
+                  <div className="flex items-start gap-3">
+                    <div className="flex gap-2 flex-wrap">
+                      {attachedDocuments.map((doc: any) => (
+                        <div 
+                          key={doc.docId} 
+                          className="group relative flex flex-col items-center justify-center w-20 h-20 bg-background border border-border rounded-lg hover:bg-muted/50 transition-colors"
+                          title={doc.docName || doc.fileName}
+                        >
+                          {/* Remove button */}
+                          <button
+                            onClick={async () => {
+                              if (currentSessionId && doc.docId) {
+                                try {
+                                  await detachDocument.mutateAsync({
+                                    sessionId: currentSessionId,
+                                    docId: doc.docId
+                                  })
+                                } catch (error) {
+                                  console.error('Failed to remove document:', error)
+                                }
+                              }
+                            }}
+                            className="absolute -top-1 -right-1 w-5 h-5 bg-destructive text-destructive-foreground rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-destructive/90"
+                            title="Remove this document"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                          {/* File icon */}
+                          <div className="flex items-center justify-center w-8 h-8 mb-1">
+                            <svg className="w-6 h-6 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                            </svg>
+                          </div>
+                          {/* File name */}
+                          <div className="text-xs text-center text-muted-foreground truncate w-full px-1">
+                            {(doc.docName || doc.fileName).length > 12 
+                              ? `${(doc.docName || doc.fileName).substring(0, 9)}...` 
+                              : (doc.docName || doc.fileName)}
+                          </div>
+                          {/* File type badge */}
+                          <div className="absolute top-1 right-1 text-[10px] bg-primary/10 text-primary px-1 rounded uppercase font-medium">
+                            {(doc.docName || doc.fileName).split('.').pop()?.substring(0, 3) || 'doc'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex-1 min-w-0 pt-1">
+                      <p className="text-xs text-muted-foreground">
+                        {attachedDocuments.length} file{attachedDocuments.length !== 1 ? 's' : ''} attached
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Input Form - Fixed at Bottom */}
+            <div className="border-t border-border bg-background p-4">
+              <form onSubmit={handleSubmit} className="max-w-4xl mx-auto">
+                <div className="relative">
+                  <Input
+                    type="text"
+                    placeholder="Ask a follow-up"
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    className="w-full h-14 px-6 pr-24 text-base rounded-xl"
+                    disabled={sendMessage.isPending}
+                  />
+                  <div className="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-2">
+                    {/* Attach Documents Button - Only show in docs mode */}
+                    {activeSearchMode === 'docs' && (
+                      <>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".pdf,.doc,.docx,.xls,.xlsx,.ics,.txt,.csv,.tif,.tiff,.jpg,.jpeg,.png"
+                          multiple
+                          className="hidden"
+                          onChange={handleFileAttachment}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={isUploadingDoc}
+                          className="p-2 text-muted-foreground hover:text-foreground transition-colors"
+                          title="Attach documents"
+                        >
+                          {isUploadingDoc ? (
+                            <div className="w-5 h-5 border-2 border-muted-foreground border-t-transparent rounded-full animate-spin" />
+                          ) : (
+                            <Paperclip className="w-5 h-5" />
+                          )}
+                        </button>
+                      </>
+                    )}
+                    {/* Send Button */}
+                    <button 
+                      type="submit"
+                      disabled={!prompt.trim() || sendMessage.isPending}
+                      className="p-2 bg-primary rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {sendMessage.isPending ? (
+                        <div className="w-5 h-5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <Send className="w-5 h-5 text-primary-foreground" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : (
+          // Welcome View - Only shown when no messages
+          <div className="flex-1 flex flex-col items-center justify-center p-8 overflow-hidden">
+            <div className="w-full max-w-4xl">
+              {/* Welcome Message */}
+              <div className="text-center mb-8">
+                <h1 className="text-4xl font-semibold text-foreground mb-4">
+                  How can I assist?
+                </h1>
+              </div>
+
+            {/* Search Input */}
+            <form onSubmit={handleSubmit} className="mb-8">
+              <div className="relative">
+                <Input
+                  type="text"
+                  placeholder="Type a question or use a prompt"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  className="w-full h-14 px-6 pr-24 text-base rounded-xl"
+                  disabled={sendMessage.isPending}
+                />
+                <div className="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-2">
+                  {/* Attach Documents Button - Only show in docs mode */}
+                  {activeSearchMode === 'docs' && (
+                    <>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".pdf,.doc,.docx,.xls,.xlsx,.ics,.txt,.csv,.tif,.tiff,.jpg,.jpeg,.png"
+                        multiple
+                        className="hidden"
+                        onChange={handleFileAttachment}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploadingDoc}
+                        className="p-2 text-muted-foreground hover:text-foreground transition-colors"
+                        title="Attach documents"
+                      >
+                        {isUploadingDoc ? (
+                          <div className="w-5 h-5 border-2 border-muted-foreground border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <Paperclip className="w-5 h-5" />
+                        )}
+                      </button>
+                    </>
+                  )}
+                  {/* Send Button */}
+                  <button 
+                    type="submit"
+                    disabled={!prompt.trim() || sendMessage.isPending}
+                    className="p-2 bg-primary rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {sendMessage.isPending ? (
+                      <div className="w-5 h-5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                    ) : (
+                      <Send className="w-5 h-5 text-primary-foreground" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {/* Search Mode Options */}
+            <div className="grid grid-cols-3 gap-4 mb-8">
+              {searchModes.map((mode) => {
+                const Icon = mode.icon
+                return (
+                  <button
+                    key={mode.id}
+                    onClick={() => setActiveSearchMode(mode.id as any)}
+                    className={`p-6 rounded-xl border transition-all ${
+                      mode.active
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border hover:border-primary/50 hover:bg-muted/30'
+                    }`}
+                  >
+                    <div className="flex flex-col items-center text-center gap-3">
+                      <div className={`p-3 rounded-lg ${
+                        mode.active ? 'bg-primary/10' : 'bg-muted'
+                      }`}>
+                        <Icon className={`w-6 h-6 ${
+                          mode.active ? 'text-primary' : 'text-muted-foreground'
+                        }`} />
+                      </div>
+                      <div>
+                        <h3 className="font-medium text-sm text-foreground mb-1">
+                          {mode.title}
+                        </h3>
+                        <p className="text-xs text-muted-foreground leading-tight">
+                          {mode.description}
+                        </p>
+                      </div>
+                      {mode.active && mode.id === 'docs' && (
+                        <div className="flex items-center gap-2 mt-2">
+                          <span className="text-xs text-primary font-medium">📄 Your documents</span>
+                          <ChevronDown className="w-3 h-3 text-primary" />
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Explore Files */}
+            <div className="text-center">
+              <button 
+                onClick={() => window.location.href = '/files'}
+                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Explore all files
+              </button>
+            </div>
+          </div>
+        </div>
+        )}
+      </div>
+
+      {/* Chat History Sidebar */}
+      {showChatHistory && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex justify-end" onClick={() => setShowChatHistory(false)}>
+          <div className="w-96 bg-background border-l border-border h-full overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+            {/* Header */}
+            <div className="p-6 border-b border-border flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-foreground">Chat History</h2>
+              <button
+                onClick={() => setShowChatHistory(false)}
+                className="text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto">
+              <ChatSidebar
+                currentSessionId={currentSessionId || undefined}
+                onSessionSelect={handleSessionSelect}
+                onNewChat={handleNewChat}
+              />
+            </div>
+          </div>
+        </div>
+      )}
       </div>
     </div>
   )

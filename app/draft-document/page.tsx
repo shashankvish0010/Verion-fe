@@ -231,37 +231,32 @@ export default function DraftDocumentPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: 'var(--background)' }}>
+    <div className="h-screen flex flex-col bg-background overflow-hidden">
       {/* Header */}
-      <div className="border-b sticky top-0 z-40" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
-        <div className="max-w-6xl mx-auto px-4 py-6 flex items-center justify-between">
+      <div className="w-full border-b border-border bg-background flex items-center justify-between px-6 py-4">
+        <div className="flex items-center gap-4">
           <button
             onClick={() => router.push('/dashboard')} 
-            className="inline-flex items-center gap-2 transition-colors"
-            style={{ color: 'var(--foreground)' }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = 'var(--muted-foreground)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = 'var(--foreground)'
-            }}
+            className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
             <span className="text-sm font-medium">Back to dashboard</span>
           </button>
-          <div className="inline-flex items-center gap-2" style={{ color: 'var(--muted-foreground)' }}>
-            <FileText className="w-5 h-5" />
-            <span className="text-sm">AI Document Drafting</span>
-          </div>
+          <h1 className="text-lg font-semibold text-foreground">Draft Documents</h1>
+        </div>
+        <div className="inline-flex items-center gap-2 text-muted-foreground">
+          <FileText className="w-5 h-5" />
+          <span className="text-sm">AI Document Drafting</span>
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 py-6">
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-6xl mx-auto px-6 py-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Form */}
           <div className="space-y-6">
-            <div className="rounded-2xl border p-6 shadow-sm" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
-              <h2 className="text-2xl font-semibold mb-6" style={{ color: 'var(--foreground)' }}>Document Processing</h2>
+            <div className="rounded-2xl bg-card p-6 shadow-sm">
+              <h2 className="text-2xl font-semibold mb-6 text-foreground">Document Processing</h2>
               
               {/* Mode Selection */}
               <div className="mb-8">
@@ -680,9 +675,9 @@ export default function DraftDocumentPage() {
           {/* Results */}
           <div className="space-y-6">
             {result && (
-              <div className="rounded-2xl border p-6 shadow-sm" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
+              <div className="rounded-2xl bg-card p-6 shadow-sm">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-semibold" style={{ color: 'var(--foreground)' }}>Result</h3>
+                  <h3 className="text-lg font-semibold text-foreground">Result</h3>
                   <div className="flex gap-2">
                     <button
                       onClick={() => copyToClipboard(
@@ -735,8 +730,8 @@ export default function DraftDocumentPage() {
             )}
 
             {/* Instructions */}
-            <div className="rounded-2xl border p-6 shadow-sm" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
-              <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--foreground)' }}>How to Use</h3>
+            <div className="rounded-2xl bg-card p-6 shadow-sm">
+              <h3 className="text-lg font-semibold mb-4 text-foreground">How to Use</h3>
               <div className="space-y-3 text-sm" style={{ color: 'var(--muted-foreground)' }}>
                 <div>
                   <strong>Draft New:</strong> Create a new document from scratch using source documents as reference material.
@@ -750,6 +745,7 @@ export default function DraftDocumentPage() {
               </div>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </div>

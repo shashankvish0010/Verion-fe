@@ -884,7 +884,7 @@ const CommandInterface = () => {
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept=".pdf,.doc,.docx,.txt"
+                        accept=".pdf,.doc,.docx,.xls,.xlsx,.ics,.txt,.csv,.tif,.tiff,.jpg,.jpeg,.png"
                         multiple
                         onChange={handleDocumentUpload}
                         className="hidden"
@@ -1010,7 +1010,7 @@ const CommandInterface = () => {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.doc,.docx,.txt,.csv"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ics,.txt,.csv,.tif,.tiff,.jpg,.jpeg,.png"
                 multiple
                 onChange={handleDocumentUpload}
                 className="hidden"

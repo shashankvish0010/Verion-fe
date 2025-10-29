@@ -277,6 +277,7 @@ type ParallelUploadsOptions = {
   initialConcurrency?: number;
   onProgress?: (index: number, percent: number) => void;
   onStatusChange?: (index: number, status: UploadStatus) => void;
+  extractFolderPath?: (file: File, index: number) => string | undefined;
 };
 
 export const useParallelUploads = (options: ParallelUploadsOptions = {}) => {
@@ -284,7 +285,7 @@ export const useParallelUploads = (options: ParallelUploadsOptions = {}) => {
   const allowedWorkersRef = useRef<number>(initialConcurrency);
   const maxWorkersRef = useRef<number>(initialConcurrency);
 
-  const start = useCallback(async (files: File[]) => {
+  const start = useCallback(async (files: File[], dynamicExtractFolderPath?: (file: File, index: number) => string | undefined, isFolderUpload?: boolean) => {
     if (!files.length) return;
 
     type Job = { fn: () => Promise<void>; index: number; attempts: number };
@@ -304,7 +305,14 @@ export const useParallelUploads = (options: ParallelUploadsOptions = {}) => {
       fn: async () => {
         options.onStatusChange?.(index, 'uploading');
         try {
-          await documentCalls.uploadDocumentWithProgress(file, (p) => options.onProgress?.(index, p));
+          // Extract folder path if available - use dynamic function first, then fallback to options
+          const folderPath = dynamicExtractFolderPath?.(file, index) || options.extractFolderPath?.(file, index);
+          await documentCalls.uploadDocumentWithProgress(
+            file, 
+            (p) => options.onProgress?.(index, p),
+            folderPath,
+            isFolderUpload
+          );
           options.onStatusChange?.(index, 'uploaded');
         } catch (e: any) {
           options.onStatusChange?.(index, 'failed');
@@ -353,7 +361,7 @@ export const useParallelUploads = (options: ParallelUploadsOptions = {}) => {
 
     const workers = Array.from({ length: maxWorkersRef.current }, (_, i) => worker(i + 1));
     await Promise.all(workers);
-  }, [options, initialConcurrency]);
+  }, [options]);
 
   return { start };
 };

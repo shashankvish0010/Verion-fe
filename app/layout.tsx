@@ -2,7 +2,9 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { Toaster } from 'react-hot-toast'
+import IconSidebar from '@/components/IconSidebar'
 import './globals.css'
 
 export default function RootLayout({
@@ -20,11 +22,26 @@ export default function RootLayout({
     },
   }))
 
+  const pathname = usePathname()
+  const showSidebar = pathname !== '/login' && pathname !== '/signup'
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="bg-background min-h-screen">
         <QueryClientProvider client={queryClient}>
-          {children}
+          <div className="flex min-h-screen">
+            {/* Global Icon Sidebar */}
+            {showSidebar && (
+              <div className="w-16 flex-shrink-0 border-r border-border/30 relative">
+                <IconSidebar />
+              </div>
+            )}
+            
+            {/* Main Content */}
+            <div className="flex-1">
+              {children}
+            </div>
+          </div>
           <Toaster 
             position="top-right"
             toastOptions={{

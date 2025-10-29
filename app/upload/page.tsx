@@ -2,16 +2,18 @@
 
 import React, { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { UploadCloud, FileUp, RefreshCcw, X, CheckCircle2, AlertTriangle, ArrowLeft, Sparkles, FolderOpen, Trash2 } from 'lucide-react'
+import { UploadCloud, FileUp, RefreshCcw, X, CheckCircle2, AlertTriangle, ArrowLeft, Sparkles, FolderPlus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { documentCalls } from '@/features/documents'
 import { useParallelUploads, type UploadStatus } from '@/features/documents'
+import { useQueryClient } from '@tanstack/react-query'
 
 type LocalFile = {
   file: File
   progress: number
   status: 'idle' | 'uploading' | 'uploaded' | 'failed'
-  relativePath?: string // Store folder structure
+  relativePath?: string // Store folder structure (e.g., "folder1/subfolder/file.pdf")
+  folderPath?: string // Extracted folder path (e.g., "folder1/subfolder/")
 }
 
 const ACCEPT = {
@@ -47,6 +49,7 @@ async function runWithConcurrency<T>(work: Array<() => Promise<T>>, limit: numbe
 
 export default function UploadPage() {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const folderInputRef = useRef<HTMLInputElement | null>(null)
   const [localFiles, setLocalFiles] = useState<LocalFile[]>([])
@@ -69,6 +72,10 @@ export default function UploadPage() {
         return copy
       })
     },
+    extractFolderPath: (file, index) => {
+      // Extract folder path from the LocalFile object we created
+      return localFiles[index]?.folderPath
+    }
   })
 
   const onPick = () => fileInputRef.current?.click()
@@ -173,11 +180,24 @@ export default function UploadPage() {
       }
       // Preserve folder structure in the file path
       const relativePath = file.webkitRelativePath || file.name
+      
+      // Extract folder path from relative path
+      // e.g., "folder1/subfolder/file.pdf" -> "folder1/subfolder/"
+      let folderPath = ''
+      if (relativePath && relativePath !== file.name) {
+        const pathParts = relativePath.split('/')
+        if (pathParts.length > 1) {
+          // Remove the filename (last part) and join back with /
+          folderPath = pathParts.slice(0, -1).join('/') + '/'
+        }
+      }
+      
       next.push({ 
         file, 
         progress: 0, 
         status: 'idle',
-        relativePath: relativePath
+        relativePath: relativePath,
+        folderPath: folderPath
       })
     })
     
@@ -225,10 +245,25 @@ export default function UploadPage() {
     const files = filesOverride ?? localFiles
     if (files.length === 0 || isUploading) return
     setIsUploading(true)
+    
     try {
-      await start(files.map((f) => f.file))
+      // Determine if this is a folder upload (has relativePath with nested structure)
+      const isFolderUpload = files.some(f => f.relativePath && f.relativePath !== f.file.name)
+      
+      // Create a map of file indices to folder paths
+      const folderPaths = files.map(f => f.folderPath)
+      
+      await start(
+        files.map((f) => f.file),
+        (file, index) => folderPaths[index],
+        isFolderUpload // Pass the isFolderUpload flag
+      )
+      
       const successCount = localFiles.filter(f => f.status === 'uploaded').length
       const failedCount = localFiles.filter(f => f.status === 'failed').length
+      
+      // Invalidate queries to refresh the file browser and folders in dashboard
+      queryClient.invalidateQueries({ queryKey: ['files'] })
       
       if (failedCount === 0) {
         toast.success(`All ${successCount} files uploaded successfully!`)
@@ -272,41 +307,36 @@ export default function UploadPage() {
   }, [localFiles])
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: 'var(--background)' }}>
+    <div className="h-screen flex flex-col bg-background overflow-hidden">
       {/* Header */}
-      <div className="border-b sticky top-0 z-40" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
-        <div className="max-w-6xl mx-auto px-4 py-6 flex items-center justify-between">
+      <div className="w-full border-b border-border bg-background flex items-center justify-between px-6 py-4">
+        <div className="flex items-center gap-4">
           <button
             onClick={() => router.push('/dashboard')} 
-            className="inline-flex items-center gap-2 transition-colors"
-            style={{ color: 'var(--foreground)' }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = 'var(--muted-foreground)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = 'var(--foreground)'
-            }}
+            className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
             <span className="text-sm font-medium">Back to dashboard</span>
           </button>
-          <div className="inline-flex items-center gap-2" style={{ color: 'var(--muted-foreground)' }}>
-            <Sparkles className="w-5 h-5" />
-            <span className="text-sm">Parallel uploads with rate limiting</span>
-          </div>
+          <h1 className="text-lg font-semibold text-foreground">Upload Documents</h1>
+        </div>
+        <div className="inline-flex items-center gap-2 text-muted-foreground">
+          <Sparkles className="w-5 h-5" />
+          <span className="text-sm">Parallel uploads with rate limiting</span>
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 py-6">
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-6xl mx-auto px-6 py-6">
         {/* Upload Summary Box - Always visible at top */}
         {localFiles.length > 0 && (
           <div className="mb-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 rounded-2xl border p-6 shadow-sm" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
+            <div className="lg:col-span-2 rounded-2xl bg-card p-6 shadow-sm">
               <div className="flex items-center justify-between mb-6">
                 <div>
-                  <h3 className="text-lg font-semibold" style={{ color: 'var(--foreground)' }}>Upload Summary</h3>
+                  <h3 className="text-lg font-semibold text-foreground">Upload Summary</h3>
                   {localFiles.some(f => f.relativePath && f.relativePath !== f.file.name) && (
-                    <p className="text-sm mt-1" style={{ color: 'var(--muted-foreground)' }}>
+                    <p className="text-sm mt-1 text-muted-foreground">
                       📁 Folder upload with preserved directory structure
                     </p>
                   )}
@@ -429,7 +459,7 @@ export default function UploadPage() {
         )}
 
         {/* Uploader Card */}
-        <div className="rounded-2xl border p-6 shadow-sm" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
+        <div className="rounded-2xl bg-card p-6 shadow-lg">
           <div className="flex items-start gap-6">
             <div className="p-4 rounded-xl border" style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--border)' }}>
               <UploadCloud className="w-8 h-8" style={{ color: 'var(--foreground)' }} />
@@ -437,7 +467,7 @@ export default function UploadPage() {
             <div className="flex-1">
               <h2 className="text-2xl font-semibold mb-2" style={{ color: 'var(--foreground)' }}>Select files or folders to upload</h2>
               <p className="text-sm mb-4" style={{ color: 'var(--muted-foreground)' }}>Supported: .pdf, .doc, .docx, .xls, .xlsx, .ics • Choose individual files or entire folders • Maximum {MAX_FRONTEND_FILES.toLocaleString()} files per upload</p>
-              <div className="mb-6 p-4 rounded-lg border" style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--destructive)' }}>
+              <div className="mb-6 p-4 rounded-lg" style={{ backgroundColor: 'var(--accent)' }}>
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="w-5 h-5 mt-0.5 flex-shrink-0" style={{ color: 'var(--destructive)' }} />
                   <div>
@@ -501,7 +531,7 @@ export default function UploadPage() {
                   }
                 }}
               >
-                <FolderOpen className="w-5 h-5" /> Choose folder
+                <FolderPlus className="w-5 h-5" /> Choose folder
               </button>
               <input ref={fileInputRef} type="file" multiple className="hidden" accept={Object.keys(ACCEPT).join(',')} onChange={(e) => onFilesSelected(e.target.files)} />
               <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: "true" } as any)} className="hidden" accept={Object.keys(ACCEPT).join(',')} onChange={(e) => onFolderSelected(e.target.files)} />
@@ -586,6 +616,7 @@ export default function UploadPage() {
 
         {/* Summary + Tips */}
         
+        </div>
       </div>
     </div>
   )

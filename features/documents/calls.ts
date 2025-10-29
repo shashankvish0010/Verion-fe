@@ -34,18 +34,21 @@ export interface DeleteResponse {
 // API Calls
 export const documentCalls = {
   // Upload document
-  uploadDocument: async (file: File): Promise<UploadResponse> => {
+  uploadDocument: async (file: File, folderPath?: string): Promise<UploadResponse> => {
     const FILE_SIZE_THRESHOLD = 100 * 1024 * 1024; // 100MB
     
     // For large files (> 100MB), use direct S3 upload
     if (file.size > FILE_SIZE_THRESHOLD) {
       console.log(`📊 Large file detected (${Math.round(file.size / (1024 * 1024))}MB), using direct S3 upload...`);
-      return await documentCalls.uploadLargeDocument(file);
+      return await documentCalls.uploadLargeDocument(file, undefined, folderPath);
     }
     
     // For smaller files, use standard upload
     const formData = new FormData();
     formData.append('document', file);
+    if (folderPath) {
+      formData.append('folderPath', folderPath);
+    }
     
     const response = await uploadClient.post(API_ENDPOINTS.DOCUMENTS.UPLOAD, formData, {
       headers: {
@@ -58,19 +61,27 @@ export const documentCalls = {
   // Upload with progress callback for UI updates
   uploadDocumentWithProgress: async (
     file: File,
-    onProgress?: (percent: number) => void
+    onProgress?: (percent: number) => void,
+    folderPath?: string,
+    isFolderUpload?: boolean
   ): Promise<UploadResponse> => {
     const FILE_SIZE_THRESHOLD = 100 * 1024 * 1024; // 100MB
     
     // For large files (> 100MB), use direct S3 upload
     if (file.size > FILE_SIZE_THRESHOLD) {
       console.log(`📊 Large file detected (${Math.round(file.size / (1024 * 1024))}MB), using direct S3 upload...`);
-      return await documentCalls.uploadLargeDocument(file, onProgress);
+      return await documentCalls.uploadLargeDocument(file, onProgress, folderPath, isFolderUpload);
     }
     
     // For smaller files, use standard upload
     const formData = new FormData();
     formData.append('document', file);
+    if (folderPath) {
+      formData.append('folderPath', folderPath);
+    }
+    if (isFolderUpload) {
+      formData.append('isFolderUpload', 'true');
+    }
 
     const response = await uploadClient.post(API_ENDPOINTS.DOCUMENTS.UPLOAD, formData, {
       headers: {
@@ -88,7 +99,9 @@ export const documentCalls = {
   // Upload large files directly to S3
   uploadLargeDocument: async (
     file: File,
-    onProgress?: (percent: number) => void
+    onProgress?: (percent: number) => void,
+    folderPath?: string,
+    isFolderUpload?: boolean
   ): Promise<UploadResponse> => {
     try {
       // Step 1: Get presigned URL (10% progress)
@@ -96,7 +109,9 @@ export const documentCalls = {
       const presignedResponse = await apiClient.post('/api/v1/upload/presigned-large', {
         fileName: file.name,
         contentType: file.type,
-        fileSize: file.size
+        fileSize: file.size,
+        folderPath: folderPath,
+        isFolderUpload: isFolderUpload
       });
 
       const { uploadUrl, objectKey } = presignedResponse.data.data;
@@ -305,6 +320,28 @@ export const documentCalls = {
     };
   }): Promise<any> => {
     const response = await apiClient.post(API_ENDPOINTS.DOCUMENTS.SEARCH, searchRequest);
+    return response.data;
+  },
+
+  // Upload and process document for chat attachment (with text extraction and indexing)
+  uploadAndProcess: async (file: File): Promise<{
+    success: boolean;
+    message: string;
+    data: {
+      docId: string;
+      s3Key: string;
+      fileName: string;
+      chunkId: string;
+    };
+  }> => {
+    const formData = new FormData();
+    formData.append('document', file);
+    
+    const response = await uploadClient.post('/api/v1/documents/upload-and-process', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
     return response.data;
   },
 

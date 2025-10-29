@@ -274,44 +274,38 @@ export default function DocumentSummarizerPage() {
 
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="h-screen flex flex-col bg-background overflow-hidden">
       {/* Header */}
-      <div className="border-b border-border/30">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="glass"
-              size="sm"
-              onClick={() => router.back()}
-              className="gap-2"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Back
-            </Button>
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">Document Summarizer</h1>
-              <p className="text-sm text-muted-foreground">
-                Upload a document to get an AI-powered summary
-              </p>
-            </div>
-          </div>
+      <div className="w-full border-b border-border bg-background flex items-center justify-between px-6 py-4">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => router.back()}
+            className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="w-5 h-5" />
+            <span className="text-sm font-medium">Back</span>
+          </button>
+          <h1 className="text-lg font-semibold text-foreground">Document Summarizer</h1>
+        </div>
+        <div className="text-sm text-muted-foreground">
+          Upload a document to get an AI-powered summary
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
+      <div className="flex-1 overflow-y-auto">
+        <div className="container mx-auto px-6 py-6 max-w-4xl">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* Upload Section */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
+          <div className="rounded-2xl bg-card p-6 shadow-lg">
+            <div className="mb-6">
+              <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
                 <Upload className="w-5 h-5" />
                 Upload Document
-              </CardTitle>
-              <CardDescription>
+              </h2>
+              <p className="text-sm text-muted-foreground mt-1">
                 Drag and drop a document or click to browse. Max size: 10MB
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              </p>
+            </div>
               {!selectedFile ? (
                 <div
                   className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
@@ -405,21 +399,19 @@ export default function DocumentSummarizerPage() {
                   </Button>
                 </div>
               )}
-            </CardContent>
-          </Card>
+          </div>
 
           {/* Results Section */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
+          <div className="rounded-2xl bg-card p-6 shadow-lg">
+            <div className="mb-6">
+              <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
                 <FileText className="w-5 h-5" />
                 Summary
-              </CardTitle>
-              <CardDescription>
+              </h2>
+              <p className="text-sm text-muted-foreground mt-1">
                 AI-generated summary of your document
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              </p>
+            </div>
               {userFriendlyError ? (
                 <ErrorDisplay 
                   error={userFriendlyError}
@@ -457,26 +449,24 @@ export default function DocumentSummarizerPage() {
                   <p>Upload a document to see its summary here</p>
                 </div>
               )}
-            </CardContent>
-          </Card>
+          </div>
         </div>
 
         {/* Previous Summaries Section */}
         {userSummaries?.data && userSummaries.data.length > 0 && !summariesError && (
-          <Card className="mt-8">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
+          <div className="mt-8 rounded-2xl bg-card p-6 shadow-lg">
+            <div className="mb-6">
+              <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
                 <FileText className="w-5 h-5" />
                 Previous Summaries
-              </CardTitle>
-              <CardDescription>
+              </h2>
+              <p className="text-sm text-muted-foreground mt-1">
                 Your previously generated document summaries
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              </p>
+            </div>
               <div className="space-y-4">
                 {userSummaries?.data?.map((summaryItem: any) => (
-                  <div key={summaryItem.id} className="border rounded-lg p-4">
+                  <div key={summaryItem.id} className="rounded-lg p-4 bg-muted/50">
                     <div className="flex items-center justify-between mb-2">
                       <h4 className="font-medium truncate">{summaryItem.fileName}</h4>
                       <div className="flex items-center gap-2">
@@ -513,16 +503,14 @@ export default function DocumentSummarizerPage() {
                   </div>
                 ))}
               </div>
-            </CardContent>
-          </Card>
+          </div>
         )}
 
         {/* File Type Support */}
-        <Card className="mt-8">
-          <CardHeader>
-            <CardTitle className="text-lg">Supported File Types</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <div className="mt-8 rounded-2xl bg-card p-6 shadow-lg">
+          <div className="mb-6">
+            <h2 className="text-lg font-semibold text-foreground">Supported File Types</h2>
+          </div>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
               <div className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-green-500" />
@@ -538,6 +526,18 @@ export default function DocumentSummarizerPage() {
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-green-500" />
+                <span>XLS</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <span>XLSX</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <span>ICS</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
                 <span>TXT</span>
               </div>
               <div className="flex items-center gap-2">
@@ -546,14 +546,30 @@ export default function DocumentSummarizerPage() {
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-green-500" />
-                <span>RTF</span>
+                <span>TIF</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <span>TIFF</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <span>JPG</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <span>JPEG</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                <span>PNG</span>
               </div>
             </div>
             <p className="text-sm text-muted-foreground mt-4">
               Maximum file size: 10MB. Large documents will be processed in chunks for optimal performance.
             </p>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
     </div>
   );
