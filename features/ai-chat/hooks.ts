@@ -129,8 +129,8 @@ export const useChatSuggestions = () => {
 // Hook to download files
 export const useDownloadFile = () => {
   return useMutation({
-    mutationFn: async ({ s3Key, fileName }: { s3Key: string; fileName?: string }) => {
-      const response = await aiChatCalls.getDownloadUrl(s3Key);
+    mutationFn: async ({ s3Key, fileName, docId }: { s3Key: string; fileName?: string; docId?: string }) => {
+      const response = await aiChatCalls.getDownloadUrl(s3Key, 3600, fileName, docId);
       return { ...response.data, fileName: fileName || s3Key.split('/').pop() || 'download' };
     },
     onSuccess: (data) => {
@@ -138,7 +138,7 @@ export const useDownloadFile = () => {
       const link = document.createElement('a');
       link.href = data.downloadUrl;
       link.download = data.fileName || 'download';
-      link.target = '_blank';
+      link.rel = 'noopener';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

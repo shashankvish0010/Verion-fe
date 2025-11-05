@@ -29,6 +29,7 @@ import {
   Download
 } from "lucide-react";
 import { useChatHistory, useSendMessage, type ChatMessage, useDownloadFile, useSummarizeDocument } from "@/features/ai-chat";
+import type { DocumentMatch, DocumentSnippet } from "@/features/chat-sessions/calls";
 import ChatSidebar from "@/components/ChatSidebar";
 import { 
   useSessionMessages,
@@ -84,7 +85,7 @@ const CommandInterface = () => {
   const currentSession = sessionsData?.data?.find(s => s.id === currentSessionId);
 
   // Enhanced download function using presigned URLs
-  const handleDownloadFile = async (s3Url: string, fileName: string) => {
+  const handleDownloadFile = async (s3Url: string, fileName: string, docId?: string) => {
     const s3Key = extractS3KeyFromUrl(s3Url);
     
     if (!s3Key) {
@@ -95,7 +96,8 @@ const CommandInterface = () => {
     try {
       await downloadFile.mutateAsync({ 
         s3Key, 
-        fileName: fileName || getFilenameFromS3Key(s3Key) 
+        fileName: fileName || getFilenameFromS3Key(s3Key),
+        docId,
       });
     } catch (error) {
       console.error('Download failed:', error);
@@ -108,6 +110,89 @@ const CommandInterface = () => {
       ...prev,
       [messageId]: !prev[messageId]
     }));
+  };
+
+  const buildDocumentMatchesFromSources = (sources: any[] = []): DocumentMatch[] => {
+    const matchesMap = new Map<string, {
+      doc_id?: string;
+      original_file_name?: string;
+      s3_url?: string;
+      s3_key?: string;
+      bestScore: number;
+      totalMatches: number;
+      pageNumbersSet: Set<number>;
+      topSnippets: DocumentSnippet[];
+    }>();
+
+    sources.forEach((source: any) => {
+      const docKey = source?.doc_id || source?.s3_key || source?.original_file_name || source?.chunk_id;
+      if (!docKey) return;
+
+      const entry = matchesMap.get(docKey) ?? {
+        doc_id: source?.doc_id,
+        original_file_name: source?.original_file_name,
+        s3_url: source?.s3_url,
+        s3_key: source?.s3_key,
+        bestScore: typeof source?.score === 'number' && Number.isFinite(source.score) ? source.score : 0,
+        totalMatches: 0,
+        pageNumbersSet: new Set<number>(),
+        topSnippets: [] as DocumentSnippet[]
+      };
+
+      entry.totalMatches += 1;
+
+      if (typeof source?.score === 'number' && Number.isFinite(source.score) && source.score > entry.bestScore) {
+        entry.bestScore = source.score;
+      }
+
+      if (!entry.s3_url && source?.s3_url) {
+        entry.s3_url = source.s3_url;
+      }
+
+      if (!entry.s3_key && source?.s3_key) {
+        entry.s3_key = source.s3_key;
+      }
+
+      if (source?.page_number !== undefined && source?.page_number !== null) {
+        entry.pageNumbersSet.add(source.page_number);
+      }
+
+      if (entry.topSnippets.length < 3 && typeof source?.text === 'string' && source.text.length > 0) {
+        entry.topSnippets.push({
+          chunk_id: source.chunk_id,
+          text: source.text,
+          score: source.score,
+          page_number: source.page_number,
+          section_title: source.section_title,
+          clause_number: source.clause_number
+        });
+      }
+
+      matchesMap.set(docKey, entry);
+    });
+
+    return Array.from(matchesMap.values())
+      .map(entry => ({
+        doc_id: entry.doc_id,
+        original_file_name: entry.original_file_name,
+        s3_url: entry.s3_url,
+        s3_key: entry.s3_key,
+        bestScore: entry.bestScore,
+        totalMatches: entry.totalMatches,
+        pageNumbers: Array.from(entry.pageNumbersSet).sort((a, b) => a - b),
+        topSnippets: entry.topSnippets
+      }))
+      .sort((a, b) => (b.bestScore ?? 0) - (a.bestScore ?? 0));
+  };
+
+  const getDocumentMatches = (message: any): DocumentMatch[] => {
+    if (Array.isArray(message?.metadata?.documentMatches) && message.metadata.documentMatches.length > 0) {
+      return message.metadata.documentMatches;
+    }
+    if (Array.isArray(message?.sources) && message.sources.length > 0) {
+      return buildDocumentMatchesFromSources(message.sources);
+    }
+    return [];
   };
 
   // Handle document summarization
@@ -385,7 +470,7 @@ const CommandInterface = () => {
   };
 
   // Handle document download
-  const handleDocumentDownload = async (s3Key: string, fileName: string) => {
+  const handleDocumentDownload = async (s3Key: string, fileName: string, docId?: string) => {
     try {
       // Generate a presigned URL for download
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/v1/documents/download-url`, {
@@ -394,7 +479,7 @@ const CommandInterface = () => {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('token')}`,
         },
-        body: JSON.stringify({ s3Key }),
+        body: JSON.stringify({ s3Key, fileName, docId }),
       });
 
       if (!response.ok) {
@@ -408,6 +493,7 @@ const CommandInterface = () => {
         const link = document.createElement('a');
         link.href = data.data.downloadUrl;
         link.download = fileName;
+        link.rel = 'noopener';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -625,113 +711,119 @@ const CommandInterface = () => {
                       )}
                       
                       {/* Display source clauses for assistant messages */}
-                      {message.type === 'assistant' && message.sources && message.sources.length > 0 && (
-                        <div className="mt-4 pt-4 border-t border-border/30">
-                          <div className="flex items-center gap-2 mb-3">
-                            <FileText className="w-4 h-4 text-muted-foreground" />
-                            <span className="text-xs font-medium text-muted-foreground">Source Documents</span>
-                          </div>
-                          <div className="space-y-2">
-                            {(() => {
-                              // Check if sources are expanded for this message
-                              const isExpanded = expandedSources[message.id] || false;
-                              
-                              // Remove duplicate sources based on chunk_id and show all sources
-                              const uniqueSources = message.sources.filter((source: any, index: number, self: any[]) => 
-                                index === self.findIndex((s: any) => s.chunk_id === source.chunk_id)
-                              );
-                              
-                              // Show all sources if expanded, otherwise show first 3
-                              const sourcesToShow = isExpanded ? uniqueSources : uniqueSources.slice(0, 3);
+                      {message.type === 'assistant' && (() => {
+                        const matches = getDocumentMatches(message);
+                        if (!matches.length) {
+                          return null;
+                        }
 
-                              // Group sources by file name
-                              const groupedSources = sourcesToShow.reduce((acc: any, source: any) => {
-                                const fileName = source.original_file_name || 'Unknown Document';
-                                if (!acc[fileName]) {
-                                  acc[fileName] = {
-                                    file: source,
-                                    sources: []
-                                  };
+                        const isExpanded = expandedSources[message.id] || false;
+                        const matchesToShow = isExpanded ? matches : matches.slice(0, 3);
+
+                        return (
+                          <div className="mt-4 pt-4 border-t border-border/30">
+                            <div className="flex items-center gap-2 mb-3">
+                              <FileText className="w-4 h-4 text-muted-foreground" />
+                              <span className="text-xs font-medium text-muted-foreground">Source Documents</span>
+                            </div>
+                            <div className="space-y-2">
+                              {matchesToShow.map((match, index) => {
+                                const docKey = match.doc_id || match.s3_key || `${match.original_file_name || 'document'}-${index}`;
+                                let docName = match.original_file_name;
+                                if (!docName && match.s3_key) {
+                                  const keyParts = match.s3_key.split('/');
+                                  const fileNameFromKey = keyParts[keyParts.length - 1];
+                                  if (fileNameFromKey && fileNameFromKey !== match.s3_key) {
+                                    const uuidMatch = fileNameFromKey.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(.+)$/i);
+                                    if (uuidMatch && uuidMatch[1]) {
+                                      docName = uuidMatch[1];
+                                    } else if (fileNameFromKey.includes('.')) {
+                                      docName = fileNameFromKey;
+                                    }
+                                  }
                                 }
-                                acc[fileName].sources.push(source);
-                                return acc;
-                              }, {});
+                                if (!docName) {
+                                  docName = 'Unknown Document';
+                                }
+                                const pageLabel = match.pageNumbers && match.pageNumbers.length > 0
+                                  ? `Pages ${match.pageNumbers.join(', ')}`
+                                  : undefined;
+                                const bestScore = typeof match.bestScore === 'number' && Number.isFinite(match.bestScore)
+                                  ? match.bestScore
+                                  : undefined;
+                                const snippets = Array.isArray(match.topSnippets) ? match.topSnippets : [];
+                                const primarySnippet = snippets[0];
+                                const s3Url = match.s3_url;
+                                const s3Key = s3Url ? extractS3KeyFromUrl(s3Url) || '' : '';
+                                const isProcessing = s3Key ? !!processingDocuments[s3Key] : false;
+                                const hasSummary = s3Key ? !!documentSummaries[s3Key] : false;
 
-                              return Object.entries(groupedSources).map(([fileName, group]: [string, any]) => {
-                                const fileSource = group.file;
-                                const pages = group.sources
-                                  .map((s: any) => s.page_number)
-                                  .filter((page: number) => page !== null && page !== undefined)
-                                  .sort((a: number, b: number) => a - b);
-                                
                                 return (
-                                  <div key={fileName} className="bg-muted/30 rounded-lg p-3 text-xs">
-                                <div className="flex items-start justify-between mb-2">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-medium text-foreground">
-                                          {fileSource.section_title || `Section`}
-                                        </span>
-                                        {pages.length > 0 && (
-                                          <span className="text-muted-foreground">
-                                            Pages {pages.join(', ')}
-                                    </span>
-                                    )}
-                                  </div>
-                                  <span className="text-muted-foreground">
-                                        {Math.round(fileSource.score * 100)}% match
-                                  </span>
-                                </div>
-                                    
-                                    {fileSource.original_file_name && (
-                            <div className="mb-2 flex items-center justify-between">
-                              <div className="text-xs text-blue-600 font-medium">
-                                          📄 {fileSource.original_file_name}
-                              </div>
-                                        {fileSource.s3_url && (
-                                <div className="flex items-center gap-2">
-                                <button
+                                  <div key={docKey} className="bg-muted/30 rounded-lg p-3 text-xs">
+                                    <div className="flex items-start justify-between mb-2">
+                                      <div className="flex flex-col gap-1">
+                                        <div className="flex items-center gap-2">
+                                          <span className="font-medium text-foreground">
+                                            {primarySnippet?.section_title || docName}
+                                          </span>
+                                          {bestScore !== undefined && (
+                                            <span className="text-muted-foreground">
+                                              {Math.round(bestScore * 100)}% match
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="flex flex-wrap gap-2 text-muted-foreground">
+                                          <span>📄 {docName}</span>
+                                          {pageLabel && <span>{pageLabel}</span>}
+                                          <span>{match.totalMatches} chunk{match.totalMatches === 1 ? '' : 's'}</span>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        {s3Url && (
+                                          <button
                                             onClick={() => handleSummarizeDocument(
-                                              fileSource.s3_url!, 
-                                              fileSource.original_file_name || 'download'
+                                              s3Url,
+                                              docName
                                             )}
-                                            disabled={processingDocuments[extractS3KeyFromUrl(fileSource.s3_url!) || ''] || summarizeDocument.isPending}
+                                            disabled={isProcessing || summarizeDocument.isPending}
                                             className="text-xs text-green-600 hover:text-green-800 hover:underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                                  title={processingDocuments[extractS3KeyFromUrl(fileSource.s3_url!) || ''] ? "Processing document... This may take up to 5 minutes for large documents." : "Summarize document"}
-                                >
+                                            title={isProcessing ? "Processing document... This may take up to 5 minutes for large documents." : "Summarize document"}
+                                          >
                                             <FileBarChart className="w-3 h-3" />
-                                            {processingDocuments[extractS3KeyFromUrl(fileSource.s3_url!) || ''] ? "⏳ Processing..." : "📊 Summarize"}
-                                </button>
-                                <button
+                                            {isProcessing ? "⏳ Processing..." : "📊 Summarize"}
+                                          </button>
+                                        )}
+                                        {s3Url && (
+                                          <button
                                             onClick={() => handleDownloadFile(
-                                              fileSource.s3_url!, 
-                                              fileSource.original_file_name || 'download'
+                                              s3Url,
+                                              docName,
+                                              match.doc_id
                                             )}
                                             disabled={downloadFile.isPending}
-                                            className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                  title={downloadFile.isPending ? "Generating download link..." : "Download file"}
-                                >
+                                            className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                                            title={downloadFile.isPending ? "Generating download link..." : "Download file"}
+                                          >
+                                            <Download className="w-3 h-3" />
                                             {downloadFile.isPending ? "⏳ Generating..." : "⬇️ Download"}
-                                </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                                    
-                                    {/* Document Summary */}
-                                    {fileSource.s3_url && documentSummaries[extractS3KeyFromUrl(fileSource.s3_url) || ''] && (
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {s3Url && s3Key && hasSummary && (
                                       <div className="mb-3 p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
                                         <div className="flex items-center gap-2 mb-2">
                                           <FileBarChart className="w-4 h-4 text-green-600" />
                                           <span className="text-sm font-medium text-green-800 dark:text-green-200">Document Summary</span>
                                         </div>
                                         <p className="text-sm text-green-700 dark:text-green-300 leading-relaxed">
-                                          {documentSummaries[extractS3KeyFromUrl(fileSource.s3_url) || '']}
+                                          {documentSummaries[s3Key]}
                                         </p>
                                       </div>
                                     )}
 
-                                    {/* Processing Indicator */}
-                                    {fileSource.s3_url && processingDocuments[extractS3KeyFromUrl(fileSource.s3_url) || ''] && (
+                                    {s3Url && s3Key && isProcessing && (
                                       <div className="mb-3 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
                                         <div className="flex items-center gap-2 mb-2">
                                           <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
@@ -740,58 +832,44 @@ const CommandInterface = () => {
                                         <p className="text-sm text-blue-700 dark:text-blue-300 leading-relaxed">
                                           Extracting text and generating summary... This may take a few minutes for large documents.
                                         </p>
-                            </div>
-                          )}
-                                    
+                                      </div>
+                                    )}
+
                                     <div className="space-y-1">
-                                      {group.sources.map((source: any, index: number) => (
-                                        <p key={source.chunk_id} className="text-muted-foreground leading-relaxed">
-                                  {source.text.substring(0, 200)}...
-                                </p>
+                                      {snippets.map((snippet, snippetIndex) => (
+                                        <p key={`${snippet.chunk_id}-${snippetIndex}`} className="text-muted-foreground leading-relaxed">
+                                          {snippet.text?.substring(0, 200)}
+                                          {snippet.text && snippet.text.length > 200 ? '...' : ''}
+                                        </p>
                                       ))}
                                     </div>
-                              </div>
+                                  </div>
                                 );
-                              });
-                            })()}
-                            {(() => {
-                              // Calculate unique sources count for this message
-                              const uniqueSources = message.sources.filter((source: any, index: number, self: any[]) => 
-                                index === self.findIndex((s: any) => s.chunk_id === source.chunk_id)
-                              );
-                              const isExpanded = expandedSources[message.id] || false;
-                              const hasMoreSources = uniqueSources.length > 3;
-                              
-                              if (!hasMoreSources) return null;
-                              
-                              return (
-                                <>
-                                  {!isExpanded && (
-                                    <button
-                                      onClick={() => toggleSourceExpansion(message.id)}
-                                      className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 py-2 px-3 rounded-md hover:bg-muted/50"
-                                      title="Click to show all sources"
-                                    >
-                                      <ChevronDown className="w-3 h-3" />
-                                      +{uniqueSources.length - 3} more sources
-                                    </button>
-                                  )}
-                                  {isExpanded && (
-                                    <button
-                                      onClick={() => toggleSourceExpansion(message.id)}
-                                      className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 py-2 px-3 rounded-md hover:bg-muted/50"
-                                      title="Click to hide additional sources"
-                                    >
+                              })}
+
+                              {matches.length > 3 && (
+                                <button
+                                  onClick={() => toggleSourceExpansion(message.id)}
+                                  className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 py-2 px-3 rounded-md hover:bg-muted/50"
+                                  title={isExpanded ? "Click to hide additional sources" : "Click to show all sources"}
+                                >
+                                  {isExpanded ? (
+                                    <>
                                       <ChevronUp className="w-3 h-3" />
                                       Show less
-                                    </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ChevronDown className="w-3 h-3" />
+                                      +{matches.length - 3} more documents
+                                    </>
                                   )}
-                                </>
-                              );
-                            })()}
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -1130,7 +1208,7 @@ const CommandInterface = () => {
                       <Button
                         variant="glass"
                         size="sm"
-                        onClick={() => handleDocumentDownload(doc.s3Key, doc.docName)}
+                        onClick={() => handleDocumentDownload(doc.s3Key, doc.docName, doc.docId)}
                         className="gap-2 text-primary hover:text-primary/80"
                         title="Download document"
                       >

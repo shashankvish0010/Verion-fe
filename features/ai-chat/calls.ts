@@ -89,8 +89,13 @@ export const aiChatCalls = {
   },
 
   // Generate download URL for a file
-  getDownloadUrl: async (s3Key: string, expiresIn = 3600): Promise<{ success: boolean; data: { downloadUrl: string; s3Key: string; expiresIn: number } }> => {
-    const response = await apiClient.post('/api/v1/documents/download-url', { s3Key, expiresIn });
+  getDownloadUrl: async (
+    s3Key: string,
+    expiresIn = 3600,
+    fileName?: string,
+    docId?: string
+  ): Promise<{ success: boolean; data: { downloadUrl: string; s3Key: string; expiresIn: number } }> => {
+    const response = await apiClient.post('/api/v1/documents/download-url', { s3Key, expiresIn, fileName, docId });
     return response.data;
   },
 

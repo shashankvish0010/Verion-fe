@@ -133,10 +133,10 @@ class FileBrowserApi {
   /**
    * Generate download URL for a file
    */
-  async getDownloadUrl(objectKey: string, expiresIn: number = 3600): Promise<{ downloadUrl: string; expiresIn: number }> {
+  async getDownloadUrl(objectKey: string, expiresIn: number = 3600, fileName?: string): Promise<{ downloadUrl: string; expiresIn: number }> {
     return this.request<{ downloadUrl: string; expiresIn: number }>('/api/v1/files/download-url', {
       method: 'POST',
-      data: { objectKey, expiresIn },
+      data: { objectKey, expiresIn, fileName },
     });
   }
 

@@ -12,6 +12,7 @@ import {
   useAttachDocuments,
   useDetachDocument
 } from '@/features/chat-sessions'
+import type { DocumentMatch, DocumentSnippet } from '@/features/chat-sessions/calls'
 import { documentCalls } from '@/features/documents/calls'
 import { 
   LogOut, 
@@ -28,7 +29,8 @@ import {
   Paperclip,
   ChevronLeft,
   Eye,
-  ExternalLink
+  ExternalLink,
+  Download
 } from 'lucide-react'
 import ChatSidebar from '@/components/ChatSidebar'
 import FileBrowserTree from '@/components/FileBrowser/FileBrowserTree'
@@ -73,6 +75,89 @@ export default function DashboardPage() {
     }))
   }
 
+  const buildDocumentMatchesFromSources = (sources: any[] = []): DocumentMatch[] => {
+    const matchesMap = new Map<string, {
+      doc_id?: string
+      original_file_name?: string
+      s3_url?: string
+      s3_key?: string
+      bestScore: number
+      totalMatches: number
+      pageNumbersSet: Set<number>
+      topSnippets: DocumentSnippet[]
+    }>()
+
+    sources.forEach((source: any) => {
+      const docKey = source?.doc_id || source?.s3_key || source?.original_file_name || source?.chunk_id
+      if (!docKey) return
+
+      const entry = matchesMap.get(docKey) ?? {
+        doc_id: source?.doc_id,
+        original_file_name: source?.original_file_name,
+        s3_url: source?.s3_url,
+        s3_key: source?.s3_key,
+        bestScore: typeof source?.score === 'number' && Number.isFinite(source.score) ? source.score : 0,
+        totalMatches: 0,
+        pageNumbersSet: new Set<number>(),
+        topSnippets: [] as DocumentSnippet[]
+      }
+
+      entry.totalMatches += 1
+
+      if (typeof source?.score === 'number' && Number.isFinite(source.score) && source.score > entry.bestScore) {
+        entry.bestScore = source.score
+      }
+
+      if (!entry.s3_url && source?.s3_url) {
+        entry.s3_url = source.s3_url
+      }
+
+      if (!entry.s3_key && source?.s3_key) {
+        entry.s3_key = source.s3_key
+      }
+
+      if (source?.page_number !== undefined && source?.page_number !== null) {
+        entry.pageNumbersSet.add(source.page_number)
+      }
+
+      if (entry.topSnippets.length < 3 && typeof source?.text === 'string' && source.text.length > 0) {
+        entry.topSnippets.push({
+          chunk_id: source.chunk_id,
+          text: source.text,
+          score: source.score,
+          page_number: source.page_number,
+          section_title: source.section_title,
+          clause_number: source.clause_number
+        })
+      }
+
+      matchesMap.set(docKey, entry)
+    })
+
+    return Array.from(matchesMap.values())
+      .map(entry => ({
+        doc_id: entry.doc_id,
+        original_file_name: entry.original_file_name,
+        s3_url: entry.s3_url,
+        s3_key: entry.s3_key,
+        bestScore: entry.bestScore,
+        totalMatches: entry.totalMatches,
+        pageNumbers: Array.from(entry.pageNumbersSet).sort((a, b) => a - b),
+        topSnippets: entry.topSnippets
+      }))
+      .sort((a, b) => (b.bestScore ?? 0) - (a.bestScore ?? 0))
+  }
+
+  const getDocumentMatches = (message: any): DocumentMatch[] => {
+    if (Array.isArray(message?.metadata?.documentMatches) && message.metadata.documentMatches.length > 0) {
+      return message.metadata.documentMatches
+    }
+    if (Array.isArray(message?.sources) && message.sources.length > 0) {
+      return buildDocumentMatchesFromSources(message.sources)
+    }
+    return []
+  }
+
   // Handle search in legal sources sidebar
   const handleSearch = async (query: string) => {
     if (!query.trim()) {
@@ -102,7 +187,7 @@ export default function DashboardPage() {
   }, [searchQuery])
 
   // Generate fresh presigned URL for document viewing
-  const generateViewUrl = async (s3Key: string) => {
+  const generateViewUrl = async (s3Key?: string, fileName?: string, docId?: string) => {
     try {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/v1/documents/download-url`, {
         method: 'POST',
@@ -110,7 +195,7 @@ export default function DashboardPage() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('token')}`,
         },
-        body: JSON.stringify({ s3Key }),
+        body: JSON.stringify({ s3Key, fileName, docId }),
       })
 
       if (!response.ok) {
@@ -132,19 +217,26 @@ export default function DashboardPage() {
 
   const handleViewDocument = async (source: any) => {
     try {
-      // Use s3_key if available, otherwise fall back to s3_url
-      const s3Key = source.s3_key || source.doc_id
-      
+      const s3Key = source?.s3_key || source?.s3Key || source?.doc_id
+
       if (!s3Key) {
-        alert('Document key not available for viewing')
+        alert('Document key not available for download')
         return
       }
 
-      const viewUrl = await generateViewUrl(s3Key)
-      window.open(viewUrl, '_blank')
+      const fileName = source?.original_file_name || source?.fileName || 'document'
+      const downloadUrl = await generateViewUrl(s3Key, fileName, source?.doc_id)
+
+      const link = document.createElement('a')
+      link.href = downloadUrl
+      link.download = fileName
+      link.rel = 'noopener'
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
     } catch (error: any) {
-      console.error('Failed to view document:', error)
-      alert(`Failed to open document: ${error.message}`)
+      console.error('Failed to download document:', error)
+      alert(`Failed to download document: ${error.message}`)
     }
   }
   const sendMessage = useSessionSendMessage()
@@ -411,14 +503,20 @@ export default function DashboardPage() {
                           </div>
                           <button
                             className="ml-2 p-1 text-muted-foreground hover:text-foreground"
-                            onClick={async (e) => {
+        onClick={async (e) => {
                               e.stopPropagation()
                               try {
-                                const viewUrl = await generateViewUrl(file.objectKey)
-                                window.open(viewUrl, '_blank')
+                                const downloadUrl = await generateViewUrl(file.objectKey, file.name)
+                                const link = document.createElement('a')
+                                link.href = downloadUrl
+                                link.download = file.name || 'document'
+                                link.rel = 'noopener'
+                                document.body.appendChild(link)
+                                link.click()
+                                document.body.removeChild(link)
                               } catch (error: any) {
                                 console.error('Failed to view document:', error)
-                                alert(`Failed to open document: ${error.message}`)
+                                alert(`Failed to download document: ${error.message}`)
                               }
                             }}
                           >
@@ -507,87 +605,101 @@ export default function DashboardPage() {
                       </div>
                       
                       {/* Display source documents for assistant messages */}
-                      {message.type === 'assistant' && message.sources && message.sources.length > 0 && (
-                        <div className="mt-4 pt-4 border-t border-border/30">
-                          <div className="flex items-center gap-2 mb-3">
-                            <BookOpen className="w-4 h-4 text-muted-foreground" />
-                            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Source Documents</span>
-                          </div>
-                          <div className="space-y-2">
-                            {(() => {
-                              // Remove duplicate sources based on chunk_id
-                              const uniqueSources = message.sources.filter((source: any, index: number, self: any[]) => 
-                                index === self.findIndex((s: any) => s.chunk_id === source.chunk_id)
-                              )
-                              
-                              const isExpanded = expandedSources[message.id] || false
-                              const sourcesToShow = isExpanded ? uniqueSources : uniqueSources.slice(0, 3)
-                              
-                              // Group sources by document name
-                              const groupedSources = sourcesToShow.reduce((acc: any, source: any) => {
-                                const fileName = source.original_file_name || 'Unknown Document'
-                                if (!acc[fileName]) {
-                                  acc[fileName] = []
+                      {message.type === 'assistant' && (() => {
+                        const matches = getDocumentMatches(message)
+                        if (!matches.length) {
+                          return null
+                        }
+
+                        const isExpanded = expandedSources[message.id] || false
+                        const matchesToShow = isExpanded ? matches : matches.slice(0, 3)
+
+                        return (
+                          <div className="mt-4 pt-4 border-t border-border/30">
+                            <div className="flex items-center gap-2 mb-3">
+                              <BookOpen className="w-4 h-4 text-muted-foreground" />
+                              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Source Documents</span>
+                            </div>
+                            <div className="space-y-2">
+                              {matchesToShow.map((match, index) => {
+                                const docKey = match.doc_id || match.s3_key || `${match.original_file_name || 'document'}-${index}`
+                                let docName = match.original_file_name
+                                if (!docName && match.s3_key) {
+                                  const keyParts = match.s3_key.split('/')
+                                  const fileNameFromKey = keyParts[keyParts.length - 1]
+                                  if (fileNameFromKey && fileNameFromKey !== match.s3_key) {
+                                    const uuidMatch = fileNameFromKey.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(.+)$/i)
+                                    if (uuidMatch && uuidMatch[1]) {
+                                      docName = uuidMatch[1]
+                                    } else if (fileNameFromKey.includes('.')) {
+                                      docName = fileNameFromKey
+                                    }
+                                  }
                                 }
-                                acc[fileName].push(source)
-                                return acc
-                              }, {})
-                              
-                              return Object.entries(groupedSources).map(([fileName, sources]: [string, any]) => (
-                                <div key={fileName} className="bg-muted/30 rounded-lg p-3 hover:bg-muted/50 transition-colors">
-                                  <div className="flex items-start justify-between gap-3 mb-2">
-                                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                                      <Paperclip className="w-3 h-3 text-primary flex-shrink-0" />
-                                      <span className="text-xs font-medium text-foreground truncate" title={fileName}>
-                                        {fileName}
-                                      </span>
-                                    </div>
-                                    {(sources[0]?.s3_key || sources[0]?.s3_url || sources[0]?.doc_id) && (
-                                      <button
-                                        onClick={() => handleViewDocument(sources[0])}
-                                        className="flex items-center gap-1 px-2 py-1 text-xs bg-primary/10 hover:bg-primary/20 text-primary rounded-md transition-colors flex-shrink-0"
-                                        title="View document"
-                                      >
-                                        <Eye className="w-3 h-3" />
-                                        View
-                                      </button>
-                                    )}
-                                  </div>
-                                  
-                                  {/* Show chunk previews */}
-                                  <div className="space-y-2">
-                                    {sources.slice(0, 2).map((source: any, idx: number) => (
-                                      <div key={`${source.chunk_id}-${idx}`} className="text-xs text-muted-foreground">
-                                        {source.text && (
-                                          <p className="leading-relaxed">
-                                            {source.text.length > 150 
-                                              ? `${source.text.substring(0, 150)}...` 
-                                              : source.text}
-                                          </p>
-                                        )}
+                                if (!docName) {
+                                  docName = 'Unknown Document'
+                                }
+                                const pageLabel = match.pageNumbers && match.pageNumbers.length > 0
+                                  ? `Pages ${match.pageNumbers.join(', ')}`
+                                  : null
+                                const bestScore = typeof match.bestScore === 'number' && Number.isFinite(match.bestScore)
+                                  ? match.bestScore
+                                  : undefined
+                                const snippets = Array.isArray(match.topSnippets) ? match.topSnippets : []
+
+                                return (
+                                  <div key={docKey} className="bg-muted/30 rounded-lg p-3 hover:bg-muted/50 transition-colors">
+                                    <div className="flex items-start justify-between gap-3 mb-2">
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-2">
+                                          <Paperclip className="w-3 h-3 text-primary flex-shrink-0" />
+                                          <span className="text-xs font-medium text-foreground truncate" title={docName}>
+                                            {docName}
+                                          </span>
+                                        </div>
+                                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                                          {pageLabel && <span>{pageLabel}</span>}
+                                          <span>{match.totalMatches} chunk{match.totalMatches === 1 ? '' : 's'} matched</span>
+                                          {bestScore !== undefined && (
+                                            <span>Score {bestScore > 1 ? bestScore.toFixed(1) : bestScore.toFixed(2)}</span>
+                                          )}
+                                        </div>
                                       </div>
-                                    ))}
-                                    {sources.length > 2 && !isExpanded && (
-                                      <p className="text-xs text-muted-foreground italic">
-                                        +{sources.length - 2} more chunk{(sources.length - 2) > 1 ? 's' : ''}
-                                      </p>
-                                    )}
+                                      {(match.s3_key || match.doc_id) && (
+                                        <button
+                                          onClick={() => handleViewDocument(match)}
+                                          className="flex items-center gap-1 px-2 py-1 text-xs bg-primary/10 hover:bg-primary/20 text-primary rounded-md transition-colors flex-shrink-0"
+                                          title="Download document"
+                                        >
+                                          <Download className="w-3 h-3" />
+                                          Download
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    <div className="space-y-2">
+                                      {snippets.slice(0, 2).map((snippet, snippetIndex) => (
+                                        <div key={`${snippet.chunk_id}-${snippetIndex}`} className="text-xs text-muted-foreground">
+                                          {snippet.text && (
+                                            <p className="leading-relaxed">
+                                              {snippet.text.length > 180
+                                                ? `${snippet.text.substring(0, 180)}...`
+                                                : snippet.text}
+                                            </p>
+                                          )}
+                                        </div>
+                                      ))}
+                                      {snippets.length > 2 && !isExpanded && (
+                                        <p className="text-xs text-muted-foreground italic">
+                                          +{snippets.length - 2} more snippet{(snippets.length - 2) === 1 ? '' : 's'}
+                                        </p>
+                                      )}
+                                    </div>
                                   </div>
-                                </div>
-                              ))
-                            })()}
-                            
-                            {/* Expand/collapse button */}
-                            {(() => {
-                              const uniqueSources = message.sources.filter((source: any, index: number, self: any[]) => 
-                                index === self.findIndex((s: any) => s.chunk_id === source.chunk_id)
-                              )
-                              const isExpanded = expandedSources[message.id] || false
-                              const hasMoreSources = uniqueSources.length > 3
-                              
-                              if (!hasMoreSources) return null
-                              
-                              return (
+                                )
+                              })}
+
+                              {matches.length > 3 && (
                                 <button
                                   onClick={() => toggleSourceExpansion(message.id)}
                                   className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 py-2 px-3 rounded-md hover:bg-muted/50"
@@ -600,15 +712,15 @@ export default function DashboardPage() {
                                   ) : (
                                     <>
                                       <ChevronDown className="w-3 h-3" />
-                                      +{uniqueSources.length - 3} more sources
+                                      +{matches.length - 3} more document{matches.length - 3 === 1 ? '' : 's'}
                                     </>
                                   )}
                                 </button>
-                              )
-                            })()}
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )
+                      })()}
                     </div>
                   </div>
                 </div>

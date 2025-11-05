@@ -1,6 +1,26 @@
 import { apiClient, aiChatClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
 // Types and Interfaces
+export interface DocumentSnippet {
+  chunk_id: string;
+  text: string;
+  score?: number;
+  page_number?: number;
+  section_title?: string;
+  clause_number?: string;
+}
+
+export interface DocumentMatch {
+  doc_id?: string;
+  original_file_name?: string;
+  s3_url?: string;
+  s3_key?: string;
+  bestScore: number;
+  totalMatches: number;
+  pageNumbers: number[];
+  topSnippets: DocumentSnippet[];
+}
+
 export interface AttachedDocument {
   docId: string;
   docName: string;
@@ -49,7 +69,11 @@ export interface ChatMessage {
       maxResults?: number;
       minScore?: number;
       searchType?: 'vector' | 'text' | 'hybrid';
+      displayLimit?: number;
+      llmLimit?: number;
     };
+    documentMatches?: DocumentMatch[];
+    llmContextChunkIds?: string[];
   };
   activeDocuments?: AttachedDocument[];
   createdAt: string;
@@ -76,6 +100,8 @@ export interface SendMessageRequest {
     maxResults?: number;
     minScore?: number;
     searchType?: 'vector' | 'text' | 'hybrid';
+    displayLimit?: number;
+    llmLimit?: number;
   };
 }
 
@@ -111,6 +137,8 @@ export interface SendMessageResponse {
       clause_number?: string;
       source_context?: string;
     }>;
+    documentMatches?: DocumentMatch[];
+    llmContextChunkIds?: string[];
     sessionId: string;
   };
 }
