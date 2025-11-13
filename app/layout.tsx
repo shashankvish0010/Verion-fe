@@ -23,7 +23,7 @@ export default function RootLayout({
   }))
 
   const pathname = usePathname()
-  const showSidebar = pathname !== '/login' && pathname !== '/signup'
+  const showSidebar = pathname !== '/login' && pathname !== '/signup' && pathname !== '/maintenance'
 
   return (
     <html lang="en" suppressHydrationWarning>

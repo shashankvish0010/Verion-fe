@@ -375,6 +375,62 @@ See the existing features for complete examples:
 }
 ```
 
+## 🛠️ **Maintenance Mode**
+
+The application includes a maintenance mode feature that allows you to display a maintenance page to all users while performing updates or maintenance.
+
+### **How to Enable Maintenance Mode**
+
+Set the environment variable `MAINTENANCE_MODE` or `NEXT_PUBLIC_MAINTENANCE_MODE` to `true`:
+
+```bash
+# In your .env file or environment variables
+MAINTENANCE_MODE=true
+# OR
+NEXT_PUBLIC_MAINTENANCE_MODE=true
+```
+
+### **How It Works**
+
+1. **Middleware Check**: The `middleware.ts` file checks for the maintenance mode environment variable on every request
+2. **Automatic Redirect**: If maintenance mode is enabled, all users are automatically redirected to `/maintenance`
+3. **Maintenance Page**: A beautiful, user-friendly maintenance page is displayed with:
+   - Professional maintenance message
+   - Animated loading indicators
+   - Clear communication to users
+
+### **Disabling Maintenance Mode**
+
+Simply set the environment variable to `false` or remove it:
+
+```bash
+MAINTENANCE_MODE=false
+# OR remove the variable entirely
+```
+
+### **Environment Variables**
+
+| Variable | Description | Required | Default |
+|----------|-------------|----------|---------|
+| `MAINTENANCE_MODE` | Enable/disable maintenance mode (server-side) | No | `false` |
+| `NEXT_PUBLIC_MAINTENANCE_MODE` | Enable/disable maintenance mode (client-side) | No | `false` |
+
+**Note**: Either variable can be used. `MAINTENANCE_MODE` is checked first (server-side), then `NEXT_PUBLIC_MAINTENANCE_MODE` (client-side).
+
+### **Heroku Configuration**
+
+To enable maintenance mode on Heroku:
+
+```bash
+heroku config:set MAINTENANCE_MODE=true -a your-app-name
+```
+
+To disable:
+
+```bash
+heroku config:set MAINTENANCE_MODE=false -a your-app-name
+```
+
 ---
 
 **This Outspark-style architecture ensures your LawFirm application is modern, performant, and follows industry best practices! 🎯** 
