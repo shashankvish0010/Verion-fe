@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useLogout } from '@/features/auth';
 import { useRouter } from 'next/navigation';
+import ProcessingProgressBar from '@/components/ProcessingProgressBar';
 
 export default function DashboardModern() {
   const { logout } = useLogout();
@@ -109,6 +110,11 @@ export default function DashboardModern() {
             </div>
             <h1 className="text-3xl font-semibold text-foreground">Legal AI Command Center</h1>
             <p className="text-sm text-muted-foreground">Process, analyze, and work with your legal documents using AI</p>
+          </div>
+
+          {/* Processing Progress Bar */}
+          <div className="mb-6">
+            <ProcessingProgressBar />
           </div>
 
           {/* Quick Actions - Compact Sidebar */}

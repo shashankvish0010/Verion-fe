@@ -27,6 +27,12 @@ const DOCUMENT_PROCESSING_CONFIG = {
   timeout: 300000, // 5 minutes for document processing (text extraction + AI summarization)
 } as const;
 
+// Dashboard stats configuration with extended timeout for S3/SQS operations
+const DASHBOARD_STATS_CONFIG = {
+  ...API_CONFIG,
+  timeout: 30000, // 30 seconds for dashboard stats (S3 counting can be slow)
+} as const;
+
 // API endpoints
 export const API_ENDPOINTS = {
   AUTH: {
@@ -41,6 +47,7 @@ export const API_ENDPOINTS = {
   DASHBOARD: {
     DATA: '/api/v1/dashboard/data',
     STATS: '/api/v1/dashboard/stats',
+    PROCESSING_STATS: '/api/v1/dashboard/processing-stats',
   },
   DOCUMENTS: {
     UPLOAD: '/api/v1/documents/upload',
@@ -261,6 +268,47 @@ const createDocumentProcessingClient = (): AxiosInstance => {
 }
 
 export const documentProcessingClient = createDocumentProcessingClient()
+
+// Create a separate client for dashboard stats with extended timeout
+const createDashboardStatsClient = (): AxiosInstance => {
+  const client = axios.create(DASHBOARD_STATS_CONFIG)
+
+  // Add auth token to requests
+  client.interceptors.request.use(
+    (config: InternalAxiosRequestConfig) => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`
+      }
+      return config
+    },
+    (error) => {
+      return Promise.reject(error)
+    }
+  )
+
+  // Handle auth errors and responses
+  client.interceptors.response.use(
+    (response: AxiosResponse) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        // Token expired or invalid
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('token')
+          localStorage.removeItem('user')
+          if (window.location.pathname !== '/') {
+            window.location.href = '/'
+          }
+        }
+      }
+      return Promise.reject(error)
+    }
+  )
+
+  return client
+}
+
+export const dashboardStatsClient = createDashboardStatsClient()
 
 // Helper functions
 export const handleApiError = (error: any): string => {

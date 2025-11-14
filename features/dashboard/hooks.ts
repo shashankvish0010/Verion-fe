@@ -9,6 +9,7 @@ export const dashboardKeys = {
   data: () => [...dashboardKeys.all, 'data'] as const,
   stats: () => [...dashboardKeys.all, 'stats'] as const,
   user: () => [...dashboardKeys.all, 'user'] as const,
+  processingStats: () => [...dashboardKeys.all, 'processing-stats'] as const,
 };
 
 // Hook to fetch dashboard data
@@ -117,4 +118,24 @@ export const useLogout = () => {
   };
 
   return { logout };
+};
+
+// Hook to get processing statistics
+export const useProcessingStats = () => {
+  return useQuery({
+    queryKey: dashboardKeys.processingStats(),
+    queryFn: async () => {
+      const response = await dashboardCalls.getProcessingStats();
+      return response.data;
+    },
+    staleTime: 30 * 1000, // 30 seconds - refresh frequently for real-time updates
+    gcTime: 2 * 60 * 1000, // 2 minutes
+    retry: 3, // Retry up to 3 times
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000), // Exponential backoff
+    refetchInterval: 15 * 1000, // Auto-refresh every 15 seconds (increased from 10s)
+    refetchOnWindowFocus: true, // Refetch when window regains focus
+    refetchOnReconnect: true, // Refetch when network reconnects
+    // Don't cancel on unmount - keep the query active
+    refetchIntervalInBackground: false, // Don't refetch in background to save resources
+  });
 }; 

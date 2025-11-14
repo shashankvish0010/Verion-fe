@@ -12,3 +12,6 @@ export type {
 // Re-export 
 export { dashboardKeys } from './hooks';
 export { dashboardCalls } from './calls';
+
+// Re-export specific hooks for convenience
+export { useProcessingStats } from './hooks';

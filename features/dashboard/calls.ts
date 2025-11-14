@@ -1,4 +1,4 @@
-import { apiClient, API_ENDPOINTS } from '@/shared/api/apiClient';
+import { apiClient, dashboardStatsClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
 // Types and Interfaces
 export interface DashboardUserData {
@@ -60,6 +60,20 @@ export const dashboardCalls = {
       currentPassword,
       newPassword,
     });
+    return response.data;
+  },
+
+  // Get processing statistics (uses extended timeout client)
+  getProcessingStats: async (): Promise<{
+    success: boolean;
+    data: {
+      totalDocuments: number;
+      processedDocuments: number;
+      pendingDocuments: number;
+      progressPercentage: number;
+    };
+  }> => {
+    const response = await dashboardStatsClient.get(API_ENDPOINTS.DASHBOARD.PROCESSING_STATS);
     return response.data;
   },
 }; 

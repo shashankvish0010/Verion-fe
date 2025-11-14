@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { documentCalls } from '@/features/documents'
 import { useParallelUploads, type UploadStatus } from '@/features/documents'
 import { useQueryClient } from '@tanstack/react-query'
+import ProcessingProgressBar from '@/components/ProcessingProgressBar'
 
 type LocalFile = {
   file: File
@@ -328,6 +329,11 @@ export default function UploadPage() {
 
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-6xl mx-auto px-6 py-6">
+        {/* Processing Progress Bar - Shows overall document processing status */}
+        <div className="mb-6">
+          <ProcessingProgressBar />
+        </div>
+
         {/* Upload Summary Box - Always visible at top */}
         {localFiles.length > 0 && (
           <div className="mb-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
