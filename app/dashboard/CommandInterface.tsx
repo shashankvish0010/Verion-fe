@@ -43,6 +43,7 @@ import {
 } from "@/features/chat-sessions";
 import { useQueryClient } from "@tanstack/react-query";
 import { extractS3KeyFromUrl, getFilenameFromS3Key } from "@/lib/s3-utils";
+import DocumentPreview from "@/components/DocumentPreview";
 
 // Utility function to truncate file names
 const truncateFileName = (fileName: string, maxLength: number): string => {
@@ -63,6 +64,15 @@ const CommandInterface = () => {
   const [documentSummaries, setDocumentSummaries] = useState<{ [s3Key: string]: string }>({});
   const [processingDocuments, setProcessingDocuments] = useState<{ [s3Key: string]: boolean }>({});
   const [searchMode, setSearchMode] = useState<'all' | 'document'>('all');
+  const [previewState, setPreviewState] = useState<{
+    open: boolean;
+    s3Key?: string;
+    s3Url?: string;
+    fileName?: string;
+    docId?: string;
+  }>({
+    open: false,
+  });
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
   const [showDocumentsModal, setShowDocumentsModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -83,6 +93,18 @@ const CommandInterface = () => {
   
   // Get current session data
   const currentSession = sessionsData?.data?.find(s => s.id === currentSessionId);
+
+  // Handle document preview
+  const handlePreviewFile = (s3Url: string, fileName: string, docId?: string) => {
+    const s3Key = extractS3KeyFromUrl(s3Url);
+    setPreviewState({
+      open: true,
+      s3Key,
+      s3Url,
+      fileName,
+      docId,
+    });
+  };
 
   // Enhanced download function using presigned URLs
   const handleDownloadFile = async (s3Url: string, fileName: string, docId?: string) => {
@@ -794,19 +816,33 @@ const CommandInterface = () => {
                                           </button>
                                         )}
                                         {s3Url && (
-                                          <button
-                                            onClick={() => handleDownloadFile(
-                                              s3Url,
-                                              docName,
-                                              match.doc_id
-                                            )}
-                                            disabled={downloadFile.isPending}
-                                            className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                                            title={downloadFile.isPending ? "Generating download link..." : "Download file"}
-                                          >
-                                            <Download className="w-3 h-3" />
-                                            {downloadFile.isPending ? "⏳ Generating..." : "⬇️ Download"}
-                                          </button>
+                                          <div className="flex items-center gap-2">
+                                            <button
+                                              onClick={() => handlePreviewFile(
+                                                s3Url,
+                                                docName,
+                                                match.doc_id
+                                              )}
+                                              className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors flex items-center gap-1"
+                                              title="Preview document"
+                                            >
+                                              <Eye className="w-3 h-3" />
+                                              👁️ Preview
+                                            </button>
+                                            <button
+                                              onClick={() => handleDownloadFile(
+                                                s3Url,
+                                                docName,
+                                                match.doc_id
+                                              )}
+                                              disabled={downloadFile.isPending}
+                                              className="text-xs text-primary hover:text-primary/80 hover:underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                                              title={downloadFile.isPending ? "Generating download link..." : "Download file"}
+                                            >
+                                              <Download className="w-3 h-3" />
+                                              {downloadFile.isPending ? "⏳ Generating..." : "⬇️ Download"}
+                                            </button>
+                                          </div>
                                         )}
                                       </div>
                                     </div>
@@ -1262,6 +1298,17 @@ const CommandInterface = () => {
         </div>
       )}
       </div>
+    </div>
+
+    {/* Document Preview Modal */}
+    <DocumentPreview
+      open={previewState.open}
+      onOpenChange={(open) => setPreviewState({ ...previewState, open })}
+      s3Key={previewState.s3Key}
+      s3Url={previewState.s3Url}
+      fileName={previewState.fileName}
+      docId={previewState.docId}
+    />
     </div>
   );
 };

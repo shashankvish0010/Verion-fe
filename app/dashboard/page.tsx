@@ -37,6 +37,7 @@ import FileBrowserTree from '@/components/FileBrowser/FileBrowserTree'
 import { useFileBrowser } from '@/features/file-browser/fileBrowserHooks'
 import { fileBrowserApi } from '@/features/file-browser/fileBrowserApi'
 import { FileItem } from '@/features/file-browser/types'
+import DocumentPreview from '@/components/DocumentPreview'
 
 export default function DashboardPage() {
   const { logout } = useLogout()
@@ -52,6 +53,15 @@ export default function DashboardPage() {
   const [attachedFiles, setAttachedFiles] = useState<File[]>([])
   const [isSourcesCollapsed, setIsSourcesCollapsed] = useState(false)
   const [expandedSources, setExpandedSources] = useState<{ [messageId: string]: boolean }>({})
+  const [previewState, setPreviewState] = useState<{
+    open: boolean;
+    s3Key?: string;
+    s3Url?: string;
+    fileName?: string;
+    docId?: string;
+  }>({
+    open: false,
+  })
   
   const { state, toggleFolder, treeData, isLoading: treeLoading } = useFileBrowser()
   
@@ -238,6 +248,26 @@ export default function DashboardPage() {
       console.error('Failed to download document:', error)
       alert(`Failed to download document: ${error.message}`)
     }
+  }
+
+  const handlePreviewDocument = (source: any) => {
+    const s3Key = source?.s3_key || source?.s3Key || source?.objectKey || source?.doc_id
+    const s3Url = source?.s3_url || source?.s3Url
+    const fileName = source?.original_file_name || source?.fileName || source?.name || 'document'
+    const docId = source?.doc_id
+
+    if (!s3Key && !s3Url) {
+      alert('Document key not available for preview')
+      return
+    }
+
+    setPreviewState({
+      open: true,
+      s3Key,
+      s3Url,
+      fileName,
+      docId,
+    })
   }
   const sendMessage = useSessionSendMessage()
   const { data: sessionsData } = useChatSessions()
@@ -501,27 +531,40 @@ export default function DashboardPage() {
                               </span>
                             </div>
                           </div>
-                          <button
-                            className="ml-2 p-1 text-muted-foreground hover:text-foreground"
-        onClick={async (e) => {
-                              e.stopPropagation()
-                              try {
-                                const downloadUrl = await generateViewUrl(file.objectKey, file.name)
-                                const link = document.createElement('a')
-                                link.href = downloadUrl
-                                link.download = file.name || 'document'
-                                link.rel = 'noopener'
-                                document.body.appendChild(link)
-                                link.click()
-                                document.body.removeChild(link)
-                              } catch (error: any) {
-                                console.error('Failed to view document:', error)
-                                alert(`Failed to download document: ${error.message}`)
-                              }
-                            }}
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              className="p-1 text-muted-foreground hover:text-foreground"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handlePreviewDocument(file)
+                              }}
+                              title="Preview document"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              className="p-1 text-muted-foreground hover:text-foreground"
+                              onClick={async (e) => {
+                                e.stopPropagation()
+                                try {
+                                  const downloadUrl = await generateViewUrl(file.objectKey, file.name)
+                                  const link = document.createElement('a')
+                                  link.href = downloadUrl
+                                  link.download = file.name || 'document'
+                                  link.rel = 'noopener'
+                                  document.body.appendChild(link)
+                                  link.click()
+                                  document.body.removeChild(link)
+                                } catch (error: any) {
+                                  console.error('Failed to download document:', error)
+                                  alert(`Failed to download document: ${error.message}`)
+                                }
+                              }}
+                              title="Download document"
+                            >
+                              <Download className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -666,14 +709,24 @@ export default function DashboardPage() {
                                         </div>
                                       </div>
                                       {(match.s3_key || match.doc_id) && (
-                                        <button
-                                          onClick={() => handleViewDocument(match)}
-                                          className="flex items-center gap-1 px-2 py-1 text-xs bg-primary/10 hover:bg-primary/20 text-primary rounded-md transition-colors flex-shrink-0"
-                                          title="Download document"
-                                        >
-                                          <Download className="w-3 h-3" />
-                                          Download
-                                        </button>
+                                        <div className="flex items-center gap-1">
+                                          <button
+                                            onClick={() => handlePreviewDocument(match)}
+                                            className="flex items-center gap-1 px-2 py-1 text-xs bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 rounded-md transition-colors flex-shrink-0"
+                                            title="Preview document"
+                                          >
+                                            <Eye className="w-3 h-3" />
+                                            Preview
+                                          </button>
+                                          <button
+                                            onClick={() => handleViewDocument(match)}
+                                            className="flex items-center gap-1 px-2 py-1 text-xs bg-primary/10 hover:bg-primary/20 text-primary rounded-md transition-colors flex-shrink-0"
+                                            title="Download document"
+                                          >
+                                            <Download className="w-3 h-3" />
+                                            Download
+                                          </button>
+                                        </div>
                                       )}
                                     </div>
 
@@ -1008,6 +1061,16 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
+    {/* Document Preview Modal */}
+    <DocumentPreview
+      open={previewState.open}
+      onOpenChange={(open) => setPreviewState({ ...previewState, open })}
+      s3Key={previewState.s3Key}
+      s3Url={previewState.s3Url}
+      fileName={previewState.fileName}
+      docId={previewState.docId}
+    />
       </div>
     </div>
   )

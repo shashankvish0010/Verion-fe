@@ -1,9 +1,10 @@
 'use client';
 
-import React from 'react';
-import { Bot, User, File, FileText, FileBarChart, Download, X, ChevronDown, ChevronUp, MoreHorizontal } from 'lucide-react';
+import React, { useState } from 'react';
+import { Bot, User, File, FileText, FileBarChart, Download, Eye, X, ChevronDown, ChevronUp, MoreHorizontal } from 'lucide-react';
 import type { DocumentMatch, DocumentSnippet } from '@/features/chat-sessions/calls';
 import { Button } from '@/components/ui/button';
+import DocumentPreview from '@/components/DocumentPreview';
 
 interface ChatMessagesProps {
   messages: any[];
@@ -115,7 +116,29 @@ export default function ChatMessages({
   isPending,
   extractS3KeyFromUrl,
 }: ChatMessagesProps) {
+  const [previewState, setPreviewState] = useState<{
+    open: boolean;
+    s3Key?: string;
+    s3Url?: string;
+    fileName?: string;
+    docId?: string;
+  }>({
+    open: false,
+  });
+
+  const handlePreview = (s3Url: string, fileName: string, docId?: string) => {
+    const s3Key = extractS3KeyFromUrl(s3Url);
+    setPreviewState({
+      open: true,
+      s3Key,
+      s3Url,
+      fileName,
+      docId,
+    });
+  };
+
   return (
+    <>
     <div className="flex-1 overflow-y-auto p-6 space-y-6">
       {messages.map((message: any) => (
         <div
@@ -233,6 +256,18 @@ export default function ChatMessages({
                               {s3Url && (
                                 <div className="flex items-center gap-2">
                                   <button
+                                    onClick={() => handlePreview(
+                                      s3Url,
+                                      docName,
+                                      match.doc_id
+                                    )}
+                                    className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors flex items-center gap-1"
+                                    title="Preview document"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    👁️ Preview
+                                  </button>
+                                  <button
                                     onClick={() => onSummarizeDocument(
                                       s3Url,
                                       docName
@@ -343,5 +378,16 @@ export default function ChatMessages({
         </div>
       )}
     </div>
+
+    {/* Document Preview Modal */}
+    <DocumentPreview
+      open={previewState.open}
+      onOpenChange={(open) => setPreviewState({ ...previewState, open })}
+      s3Key={previewState.s3Key}
+      s3Url={previewState.s3Url}
+      fileName={previewState.fileName}
+      docId={previewState.docId}
+    />
+    </>
   );
 }
