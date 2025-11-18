@@ -99,7 +99,7 @@ const CommandInterface = () => {
     const s3Key = extractS3KeyFromUrl(s3Url);
     setPreviewState({
       open: true,
-      s3Key,
+      s3Key: s3Key ?? undefined, // Convert null to undefined
       s3Url,
       fileName,
       docId,
@@ -1298,17 +1298,16 @@ const CommandInterface = () => {
         </div>
       )}
       </div>
-    </div>
 
-    {/* Document Preview Modal */}
-    <DocumentPreview
-      open={previewState.open}
-      onOpenChange={(open) => setPreviewState({ ...previewState, open })}
-      s3Key={previewState.s3Key}
-      s3Url={previewState.s3Url}
-      fileName={previewState.fileName}
-      docId={previewState.docId}
-    />
+      {/* Document Preview Modal */}
+      <DocumentPreview
+        open={previewState.open}
+        onOpenChange={(open) => setPreviewState({ ...previewState, open })}
+        s3Key={previewState.s3Key}
+        s3Url={previewState.s3Url}
+        fileName={previewState.fileName}
+        docId={previewState.docId}
+      />
     </div>
   );
 };
