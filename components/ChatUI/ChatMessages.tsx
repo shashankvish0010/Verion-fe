@@ -95,7 +95,16 @@ const buildDocumentMatchesFromSources = (sources: any[] = []): DocumentMatch[] =
 
 const getDocumentMatches = (message: any): DocumentMatch[] => {
   if (Array.isArray(message?.metadata?.documentMatches) && message.metadata.documentMatches.length > 0) {
-    return message.metadata.documentMatches;
+    // Filter out duplicate documents based on doc_id or s3_key
+    const seen = new Set<string>();
+    const uniqueMatches = message.metadata.documentMatches.filter((match: any) => {
+      const key = match?.doc_id || match?.s3_key || match?.original_file_name;
+      if (!key) return false; // Skip entries without identifier
+      if (seen.has(key)) return false; // Skip duplicates
+      seen.add(key);
+      return true;
+    });
+    return uniqueMatches;
   }
   if (Array.isArray(message?.sources) && message.sources.length > 0) {
     return buildDocumentMatchesFromSources(message.sources);
