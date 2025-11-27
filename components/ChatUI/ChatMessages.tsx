@@ -53,11 +53,12 @@ const buildDocumentMatchesFromSources = (sources: any[] = []): DocumentMatch[] =
       entry.bestScore = source.score;
     }
 
-    if (!entry.s3_url && source?.s3_url) {
+    // Always preserve s3_url and s3_key from sources that have them
+    if (source?.s3_url) {
       entry.s3_url = source.s3_url;
     }
 
-    if (!entry.s3_key && source?.s3_key) {
+    if (source?.s3_key) {
       entry.s3_key = source.s3_key;
     }
 

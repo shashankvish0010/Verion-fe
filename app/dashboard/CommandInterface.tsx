@@ -167,11 +167,12 @@ const CommandInterface = () => {
         entry.bestScore = source.score;
       }
 
-      if (!entry.s3_url && source?.s3_url) {
+      // Always preserve s3_url and s3_key from sources that have them
+      if (source?.s3_url) {
         entry.s3_url = source.s3_url;
       }
 
-      if (!entry.s3_key && source?.s3_key) {
+      if (source?.s3_key) {
         entry.s3_key = source.s3_key;
       }
 
@@ -541,10 +542,14 @@ const CommandInterface = () => {
     e.preventDefault();
     if (!prompt.trim()) return;
     
+    // Clear the input immediately for better UX
+    const messageToSend = prompt;
+    setPrompt("");
+    
     console.log('Debug - Before submit:', {
       currentSessionId,
       hasMessages,
-      prompt,
+      prompt: messageToSend,
       searchMode
     });
     
@@ -555,12 +560,14 @@ const CommandInterface = () => {
     } catch (healthErr) {
       console.error('Debug - Backend not accessible:', healthErr);
       alert('Backend server is not accessible. Please check if the server is running.');
+      // Restore prompt on connectivity error
+      setPrompt(messageToSend);
       return;
     }
     
     try {
       const response = await sendMessage.mutateAsync({ 
-        message: prompt,
+        message: messageToSend,
         sessionId: currentSessionId || undefined,
         searchMode: searchMode
       });
@@ -587,10 +594,11 @@ const CommandInterface = () => {
         console.log('Debug - Existing session, setting hasMessages to true');
         setHasMessages(true);
       }
-      
-      setPrompt("");
     } catch (err: any) {
       console.error('Debug - Submit error:', err);
+      
+      // Restore prompt on error so user can retry
+      setPrompt(messageToSend);
       
       // Show user-friendly error message
       if (err.code === 'ECONNABORTED') {

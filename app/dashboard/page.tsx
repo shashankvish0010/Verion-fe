@@ -52,6 +52,7 @@ export default function DashboardPage() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [attachedFiles, setAttachedFiles] = useState<File[]>([])
   const [isSourcesCollapsed, setIsSourcesCollapsed] = useState(false)
+  const [hasAutoClosedSidebar, setHasAutoClosedSidebar] = useState(false)
   const [expandedSources, setExpandedSources] = useState<{ [messageId: string]: boolean }>({})
   const [previewState, setPreviewState] = useState<{
     open: boolean;
@@ -118,11 +119,12 @@ export default function DashboardPage() {
         entry.bestScore = source.score
       }
 
-      if (!entry.s3_url && source?.s3_url) {
+      // Always preserve s3_url and s3_key from sources that have them
+      if (source?.s3_url) {
         entry.s3_url = source.s3_url
       }
 
-      if (!entry.s3_key && source?.s3_key) {
+      if (source?.s3_key) {
         entry.s3_key = source.s3_key
       }
 
@@ -144,7 +146,7 @@ export default function DashboardPage() {
       matchesMap.set(docKey, entry)
     })
 
-    return Array.from(matchesMap.values())
+    const matches = Array.from(matchesMap.values())
       .map(entry => ({
         doc_id: entry.doc_id,
         original_file_name: entry.original_file_name,
@@ -156,19 +158,43 @@ export default function DashboardPage() {
         topSnippets: entry.topSnippets
       }))
       .sort((a, b) => (b.bestScore ?? 0) - (a.bestScore ?? 0))
+    
+    return matches
   }
 
   const getDocumentMatches = (message: any): DocumentMatch[] => {
-    if (Array.isArray(message?.metadata?.documentMatches) && message.metadata.documentMatches.length > 0) {
-      // Filter out duplicate documents based on doc_id or s3_key
-      const seen = new Set<string>()
-      const uniqueMatches = message.metadata.documentMatches.filter((match: any) => {
-        const key = match?.doc_id || match?.s3_key || match?.original_file_name
-        if (!key) return false // Skip entries without identifier
-        if (seen.has(key)) return false // Skip duplicates
-        seen.add(key)
-        return true
+    // Build a map of sources by doc_id to enrich documentMatches if needed
+    const sourcesByDocId = new Map<string, any>()
+    if (Array.isArray(message?.sources)) {
+      message.sources.forEach((source: any) => {
+        const docId = source?.doc_id
+        if (docId && !sourcesByDocId.has(docId)) {
+          sourcesByDocId.set(docId, source)
+        }
       })
+    }
+    
+    if (Array.isArray(message?.metadata?.documentMatches) && message.metadata.documentMatches.length > 0) {
+      // Filter out duplicate documents and enrich with s3_key/s3_url from sources if missing
+      const seen = new Set<string>()
+      const uniqueMatches = message.metadata.documentMatches.map((match: any) => {
+        const key = match?.doc_id || match?.s3_key || match?.original_file_name
+        if (!key) return null // Skip entries without identifier
+        if (seen.has(key)) return null // Skip duplicates
+        seen.add(key)
+        
+        // Enrich with s3_key and s3_url from sources if missing
+        const source = sourcesByDocId.get(match.doc_id)
+        if (source) {
+          return {
+            ...match,
+            s3_key: match.s3_key || source.s3_key,
+            s3_url: match.s3_url || source.s3_url
+          }
+        }
+        return match
+      }).filter((m: any) => m !== null)
+      
       return uniqueMatches
     }
     if (Array.isArray(message?.sources) && message.sources.length > 0) {
@@ -236,7 +262,7 @@ export default function DashboardPage() {
 
   const handleViewDocument = async (source: any) => {
     try {
-      const s3Key = source?.s3_key || source?.s3Key || source?.doc_id
+      const s3Key = source?.s3_key || source?.s3Key || source?.objectKey
 
       if (!s3Key) {
         alert('Document key not available for download')
@@ -260,7 +286,7 @@ export default function DashboardPage() {
   }
 
   const handlePreviewDocument = (source: any) => {
-    const s3Key = source?.s3_key || source?.s3Key || source?.objectKey || source?.doc_id
+    const s3Key = source?.s3_key || source?.s3Key || source?.objectKey
     const s3Url = source?.s3_url || source?.s3Url
     const fileName = source?.original_file_name || source?.fileName || source?.name || 'document'
     const docId = source?.doc_id
@@ -290,6 +316,17 @@ export default function DashboardPage() {
   
   const currentSession = sessionsData?.data?.find(s => s.id === currentSessionId)
   const attachedDocuments = currentSession?.attachedDocuments || []
+
+  // Auto-close sidebar when entering chat mode (only once when messages go from 0 to >0)
+  useEffect(() => {
+    if (messages.length > 0 && !hasAutoClosedSidebar) {
+      setIsSourcesCollapsed(true)
+      setHasAutoClosedSidebar(true)
+    } else if (messages.length === 0) {
+      // Reset the flag when chat is cleared
+      setHasAutoClosedSidebar(false)
+    }
+  }, [messages.length, hasAutoClosedSidebar])
   
   const handleFolderClick = (path: string) => {
     window.location.href = `/files?path=${path}`
@@ -307,13 +344,17 @@ export default function DashboardPage() {
     e.preventDefault()
     if (!prompt.trim()) return
     
+    // Clear the input immediately for better UX
+    const messageToSend = prompt
+    setPrompt('')
+    
     try {
       let sessionId = currentSessionId
       
       // If no session, create one
       if (!sessionId) {
         const newSession = await createSession.mutateAsync({
-          title: prompt.substring(0, 50),
+          title: messageToSend.substring(0, 50),
           description: 'Chat session'
         })
         sessionId = newSession.data.id
@@ -321,13 +362,14 @@ export default function DashboardPage() {
       }
       
       await sendMessage.mutateAsync({ 
-        message: prompt,
+        message: messageToSend,
         sessionId: sessionId || undefined,
         searchMode: activeSearchMode === 'docs' ? 'document' : activeSearchMode === 'web' ? 'web' : 'all'
       })
-      setPrompt('')
     } catch (error) {
       console.error('Failed to send message:', error)
+      // Optionally restore the prompt on error (uncomment if desired)
+      // setPrompt(messageToSend)
     }
   }
 
@@ -339,6 +381,7 @@ export default function DashboardPage() {
   const handleNewChat = () => {
     setCurrentSessionId(null)
     setAttachedFiles([])
+    setHasAutoClosedSidebar(false) // Reset auto-close flag when starting new chat
   }
 
   const handleFileAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -461,7 +504,7 @@ export default function DashboardPage() {
       </div>
       </div>
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 overflow-hidden min-w-0">
         {/* Left Sidebar - Folder Tree */}
         <div className="relative">
           <div className={`${isSourcesCollapsed ? 'w-0' : 'w-[350px]'} flex-shrink-0 border-r border-border flex flex-col h-full transition-all duration-300 overflow-hidden`}>
@@ -603,11 +646,11 @@ export default function DashboardPage() {
         </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-full">
+      <div className="flex-1 flex flex-col h-full min-w-0">
         {messages.length > 0 || attachedDocuments.length > 0 ? (
-          <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex-1 flex flex-col overflow-hidden min-w-0">
             {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 relative">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden p-6 space-y-6 relative">
               {/* Floating New Chat Button */}
               <div className="sticky top-0 z-10 mb-4 flex justify-center">
                 <button
@@ -635,7 +678,7 @@ export default function DashboardPage() {
                   key={message.id}
                   className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
-                  <div className={`flex items-start space-x-4 max-w-[85%] ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                  <div className={`flex items-start space-x-4 max-w-[85%] min-w-0 ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
                     <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
                       message.type === 'user' 
                         ? 'bg-primary' 
@@ -647,12 +690,12 @@ export default function DashboardPage() {
                         <span className="text-sm font-semibold text-secondary-foreground">K</span>
                       )}
                     </div>
-                    <div className={`rounded-lg px-4 py-3 ${
+                    <div className={`rounded-lg px-4 py-3 min-w-0 ${
                       message.type === 'user'
                         ? 'bg-primary/10 text-foreground'
                         : 'bg-card text-foreground border border-border'
                     }`}>
-                      <div className="text-sm leading-relaxed whitespace-pre-wrap">
+                      <div className="text-sm leading-relaxed whitespace-pre-wrap break-words overflow-wrap-anywhere">
                         {renderMarkdown(message.content)}
                       </div>
                       
