@@ -9,11 +9,11 @@ export const chatSessionKeys = {
   messages: (id: string) => [...chatSessionKeys.all, 'messages', id] as const,
 };
 
-// Hook to get all chat sessions
-export const useChatSessions = () => {
+// Hook to get all chat sessions with pagination
+export const useChatSessions = (page: number = 1, limit: number = 10) => {
   return useQuery({
-    queryKey: chatSessionKeys.sessions(),
-    queryFn: chatSessionCalls.getSessions,
+    queryKey: [...chatSessionKeys.sessions(), page, limit],
+    queryFn: () => chatSessionCalls.getSessions(page, limit),
     staleTime: 30 * 1000, // 30 seconds
     gcTime: 5 * 60 * 1000, // 5 minutes
   });

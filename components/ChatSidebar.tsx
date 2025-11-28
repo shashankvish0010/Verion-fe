@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { 
   Plus, 
   MessageSquare, 
@@ -8,7 +8,9 @@ import {
   Trash2, 
   Edit3,
   Check,
-  X
+  X,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,13 +35,30 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
   const [hoveredSession, setHoveredSession] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const sessionsPerPage = 10;
 
-  const { data: sessionsData, isLoading } = useChatSessions();
+  const { data: sessionsData, isLoading } = useChatSessions(currentPage, sessionsPerPage);
   const createSession = useCreateSession();
   const deleteSession = useDeleteSession();
   const updateSession = useUpdateSession();
 
   const sessions = sessionsData?.data || [];
+  const pagination = sessionsData?.pagination;
+
+  // Reset to page 1 when a new session is created
+  useEffect(() => {
+    if (createSession.isSuccess && currentPage !== 1) {
+      setCurrentPage(1);
+    }
+  }, [createSession.isSuccess, currentPage]);
+
+  // Handle pagination when current page becomes empty after deletion
+  useEffect(() => {
+    if (deleteSession.isSuccess && sessions.length === 0 && pagination && currentPage > 1) {
+      setCurrentPage(prev => Math.max(1, prev - 1));
+    }
+  }, [deleteSession.isSuccess, sessions.length, pagination, currentPage]);
 
   const handleNewChat = () => {
     onNewChat();
@@ -83,6 +102,18 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
         onSessionSelect(null);
       }
       setSessionToDelete(null);
+    }
+  };
+
+  const handlePreviousPage = () => {
+    if (pagination?.hasPrevious) {
+      setCurrentPage(prev => Math.max(1, prev - 1));
+    }
+  };
+
+  const handleNextPage = () => {
+    if (pagination?.hasMore) {
+      setCurrentPage(prev => prev + 1);
     }
   };
 
@@ -229,11 +260,48 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
         )}
       </div>
 
-      {/* Footer */}
-      <div className="p-4 border-t border-border/30">
+      {/* Footer with Pagination */}
+      <div className="p-4 border-t border-border/30 space-y-3">
+        {/* Pagination Info */}
         <div className="text-xs text-muted-foreground text-center">
-          {sessions.length} of 20 chats used
+          {pagination ? (
+            <>
+              Showing {sessions.length} of {pagination.total} chats
+              {pagination.total >= 50 && ' (max 50)'}
+            </>
+          ) : (
+            `${sessions.length} chats`
+          )}
         </div>
+        
+        {/* Pagination Controls */}
+        {pagination && (pagination.hasPrevious || pagination.hasMore) && (
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handlePreviousPage}
+              disabled={!pagination.hasPrevious || isLoading}
+              className="flex-1"
+            >
+              <ChevronLeft className="w-4 h-4 mr-1" />
+              Previous
+            </Button>
+            <div className="text-xs text-muted-foreground px-2">
+              Page {pagination.page} of {pagination.totalPages}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleNextPage}
+              disabled={!pagination.hasMore || isLoading}
+              className="flex-1"
+            >
+              Next
+              <ChevronRight className="w-4 h-4 ml-1" />
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Confirmation Dialog */}

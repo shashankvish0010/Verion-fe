@@ -176,8 +176,8 @@ export default function DocumentPreview({
       return (
         <div className="flex items-center justify-center h-[70vh]">
           <div className="flex flex-col items-center gap-4">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            <p className="text-sm text-muted-foreground">Loading document...</p>
+            <Loader2 className="w-8 h-8 animate-spin text-primary transition-colors duration-300" />
+            <p className="text-sm text-muted-foreground transition-colors duration-300">Loading document...</p>
           </div>
         </div>
       );
@@ -187,10 +187,10 @@ export default function DocumentPreview({
       return (
         <div className="flex items-center justify-center h-[70vh]">
           <div className="flex flex-col items-center gap-4 text-center">
-            <FileText className="w-12 h-12 text-muted-foreground" />
+            <FileText className="w-12 h-12 text-muted-foreground transition-all duration-300 hover:text-destructive/70 hover:scale-110" />
             <div>
-              <p className="text-sm font-medium text-foreground">Failed to load preview</p>
-              <p className="text-xs text-muted-foreground mt-1">{error}</p>
+              <p className="text-sm font-medium text-foreground transition-colors duration-200">Failed to load preview</p>
+              <p className="text-xs text-muted-foreground mt-1 transition-colors duration-200">{error}</p>
             </div>
           </div>
         </div>
@@ -204,10 +204,10 @@ export default function DocumentPreview({
     // PDF files - use iframe
     if (fileType === 'pdf') {
       return (
-        <div className="w-full h-[70vh] border border-border rounded-lg overflow-hidden">
+        <div className="w-full h-[70vh] border border-border rounded-lg overflow-hidden transition-all duration-300 hover:border-primary/50 hover:shadow-lg">
           <iframe
             src={previewUrl}
-            className="w-full h-full"
+            className="w-full h-full transition-opacity duration-300"
             title={fileName || 'Document Preview'}
             style={{ border: 'none' }}
           />
@@ -218,11 +218,11 @@ export default function DocumentPreview({
     // Image files - use img tag
     if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'tiff', 'tif', 'bmp'].includes(fileType)) {
       return (
-        <div className="w-full h-[70vh] flex items-center justify-center overflow-auto bg-muted/30 rounded-lg p-4">
+        <div className="w-full h-[70vh] flex items-center justify-center overflow-auto bg-muted/30 rounded-lg p-4 transition-all duration-300 hover:bg-muted/50 hover:shadow-lg">
           <img
             src={previewUrl}
             alt={fileName || 'Document Preview'}
-            className="max-w-full max-h-full object-contain"
+            className="max-w-full max-h-full object-contain transition-transform duration-300 hover:scale-[1.02]"
           />
         </div>
       );
@@ -232,10 +232,10 @@ export default function DocumentPreview({
     if (['doc', 'docx'].includes(fileType)) {
       const officeViewerUrl = `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(previewUrl)}`;
       return (
-        <div className="w-full h-[70vh] border border-border rounded-lg overflow-hidden">
+        <div className="w-full h-[70vh] border border-border rounded-lg overflow-hidden transition-all duration-300 hover:border-primary/50 hover:shadow-lg">
           <iframe
             src={officeViewerUrl}
-            className="w-full h-full"
+            className="w-full h-full transition-opacity duration-300"
             title={fileName || 'Document Preview'}
             style={{ border: 'none' }}
           />
@@ -247,10 +247,10 @@ export default function DocumentPreview({
     if (['xls', 'xlsx'].includes(fileType)) {
       const officeViewerUrl = `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(previewUrl)}`;
       return (
-        <div className="w-full h-[70vh] border border-border rounded-lg overflow-hidden">
+        <div className="w-full h-[70vh] border border-border rounded-lg overflow-hidden transition-all duration-300 hover:border-primary/50 hover:shadow-lg">
           <iframe
             src={officeViewerUrl}
-            className="w-full h-full"
+            className="w-full h-full transition-opacity duration-300"
             title={fileName || 'Document Preview'}
             style={{ border: 'none' }}
           />
@@ -261,10 +261,10 @@ export default function DocumentPreview({
     // Text files - fetch and display
     if (['txt', 'md', 'json', 'xml', 'csv'].includes(fileType)) {
       return (
-        <div className="w-full h-[70vh] border border-border rounded-lg overflow-auto bg-muted/30 p-4">
+        <div className="w-full h-[70vh] border border-border rounded-lg overflow-auto bg-muted/30 p-4 transition-all duration-300 hover:bg-muted/50 hover:border-primary/50 hover:shadow-lg">
           <iframe
             src={previewUrl}
-            className="w-full h-full"
+            className="w-full h-full transition-opacity duration-300"
             title={fileName || 'Document Preview'}
             style={{ border: 'none' }}
           />
@@ -276,15 +276,19 @@ export default function DocumentPreview({
     return (
       <div className="flex items-center justify-center h-[70vh]">
         <div className="flex flex-col items-center gap-4 text-center">
-          <FileText className="w-12 h-12 text-muted-foreground" />
+          <FileText className="w-12 h-12 text-muted-foreground transition-all duration-300 hover:text-primary hover:scale-110" />
           <div>
             <p className="text-sm font-medium text-foreground">Preview not available</p>
             <p className="text-xs text-muted-foreground mt-1">
               This file type cannot be previewed. Please download to view.
             </p>
           </div>
-          <Button onClick={handleDownload} variant="glass" className="mt-2">
-            <Download className="w-4 h-4 mr-2" />
+          <Button 
+            onClick={handleDownload} 
+            variant="glass" 
+            className="group mt-2 transition-all duration-200 hover:bg-primary/20 hover:scale-105 hover:shadow-md active:scale-95"
+          >
+            <Download className="w-4 h-4 mr-2 transition-transform duration-200 group-hover:-translate-y-0.5" />
             Download File
           </Button>
         </div>
@@ -294,12 +298,12 @@ export default function DocumentPreview({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl w-full h-[90vh] flex flex-col">
+      <DialogContent className="max-w-6xl w-full h-[90vh] flex flex-col [&>button]:hidden transition-all duration-300">
         <DialogHeader>
           <div className="flex items-center justify-between">
-            <DialogTitle className="flex items-center gap-2">
-              <FileText className="w-5 h-5" />
-              {fileName || 'Document Preview'}
+            <DialogTitle className="flex items-center gap-2 transition-colors duration-200">
+              <FileText className="w-5 h-5 transition-transform duration-200 hover:scale-110" />
+              <span className="truncate max-w-md">{fileName || 'Document Preview'}</span>
             </DialogTitle>
             <div className="flex items-center gap-2">
               {previewUrl && (
@@ -307,12 +311,20 @@ export default function DocumentPreview({
                   onClick={handleDownload}
                   variant="glass"
                   size="sm"
-                  className="flex items-center gap-2"
+                  className="group flex items-center gap-2 transition-all duration-200 hover:bg-primary/20 hover:scale-105 hover:shadow-md active:scale-95"
                 >
-                  <Download className="w-4 h-4" />
-                  Download
+                  <Download className="w-4 h-4 transition-transform duration-200 group-hover:-translate-y-0.5" />
+                  <span className="transition-colors duration-200">Download</span>
                 </Button>
               )}
+              <Button
+                onClick={() => onOpenChange(false)}
+                variant="glass"
+                size="sm"
+                className="flex items-center gap-2 transition-all duration-200 hover:bg-destructive/20 hover:text-destructive hover:scale-105 hover:shadow-md active:scale-95"
+              >
+                <X className="w-4 h-4 transition-transform duration-200 hover:rotate-90" />
+              </Button>
             </div>
           </div>
         </DialogHeader>

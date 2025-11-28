@@ -145,9 +145,22 @@ export interface SendMessageResponse {
 
 // API Calls
 export const chatSessionCalls = {
-  // Get all chat sessions
-  getSessions: async (): Promise<{ success: boolean; data: ChatSession[] }> => {
-    const response = await apiClient.get(API_ENDPOINTS.CHAT_SESSIONS.SESSIONS);
+  // Get all chat sessions with pagination
+  getSessions: async (page: number = 1, limit: number = 10): Promise<{ 
+    success: boolean; 
+    data: ChatSession[];
+    pagination?: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+      hasMore: boolean;
+      hasPrevious: boolean;
+    };
+  }> => {
+    const response = await apiClient.get(API_ENDPOINTS.CHAT_SESSIONS.SESSIONS, {
+      params: { page, limit }
+    });
     return response.data;
   },
 
