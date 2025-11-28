@@ -278,7 +278,7 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
         {pagination && (pagination.hasPrevious || pagination.hasMore) && (
           <div className="flex items-center justify-between gap-2">
             <Button
-              variant="outline"
+              variant="glass"
               size="sm"
               onClick={handlePreviousPage}
               disabled={!pagination.hasPrevious || isLoading}
@@ -291,7 +291,7 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
               Page {pagination.page} of {pagination.totalPages}
             </div>
             <Button
-              variant="outline"
+              variant="glass"
               size="sm"
               onClick={handleNextPage}
               disabled={!pagination.hasMore || isLoading}
