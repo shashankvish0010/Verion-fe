@@ -157,7 +157,7 @@ export default function DashboardPage() {
         pageNumbers: Array.from(entry.pageNumbersSet).sort((a, b) => a - b),
         topSnippets: entry.topSnippets
       }))
-      .sort((a, b) => (b.bestScore ?? 0) - (a.bestScore ?? 0))
+      .sort((a, b) => (b.totalMatches ?? 0) - (a.totalMatches ?? 0))
     
     return matches
   }
@@ -351,7 +351,7 @@ export default function DashboardPage() {
     try {
       let sessionId = currentSessionId
       
-      // If no session, create one
+      // If no session, create one immediately to open chat view
       if (!sessionId) {
         const newSession = await createSession.mutateAsync({
           title: messageToSend.substring(0, 50),
@@ -368,8 +368,12 @@ export default function DashboardPage() {
       })
     } catch (error) {
       console.error('Failed to send message:', error)
-      // Optionally restore the prompt on error (uncomment if desired)
-      // setPrompt(messageToSend)
+      // Restore prompt on error so user can retry
+      setPrompt(messageToSend)
+      // Reset session if it was just created and failed
+      if (!currentSessionId && messages.length === 0) {
+        setCurrentSessionId(null)
+      }
     }
   }
 
@@ -647,7 +651,7 @@ export default function DashboardPage() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col h-full min-w-0">
-        {messages.length > 0 || attachedDocuments.length > 0 ? (
+        {messages.length > 0 || attachedDocuments.length > 0 || currentSessionId ? (
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
             {/* Messages Area */}
             <div className="flex-1 overflow-y-auto overflow-x-hidden p-6 space-y-6 relative">

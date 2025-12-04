@@ -18,7 +18,7 @@ const UPLOAD_CONFIG = {
 // AI Chat-specific configuration with extended timeout for RAG operations
 const AI_CHAT_CONFIG = {
   ...API_CONFIG,
-  timeout: 180000, // 180 seconds (3 minutes) for AI chat with RAG (embeddings + search + LLM)
+  timeout: 300000, // 300 seconds (5 minutes) for AI chat with RAG (embeddings + search + LLM + master-slave iterations)
 } as const;
 
 // Document processing configuration with extended timeout for summarization

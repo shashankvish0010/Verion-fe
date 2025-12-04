@@ -91,7 +91,7 @@ const buildDocumentMatchesFromSources = (sources: any[] = []): DocumentMatch[] =
       pageNumbers: Array.from(entry.pageNumbersSet).sort((a, b) => a - b),
       topSnippets: entry.topSnippets
     }))
-    .sort((a, b) => (b.bestScore ?? 0) - (a.bestScore ?? 0));
+    .sort((a, b) => (b.totalMatches ?? 0) - (a.totalMatches ?? 0));
 };
 
 const getDocumentMatches = (message: any): DocumentMatch[] => {

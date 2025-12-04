@@ -205,7 +205,7 @@ const CommandInterface = () => {
         pageNumbers: Array.from(entry.pageNumbersSet).sort((a, b) => a - b),
         topSnippets: entry.topSnippets
       }))
-      .sort((a, b) => (b.bestScore ?? 0) - (a.bestScore ?? 0));
+      .sort((a, b) => (b.totalMatches ?? 0) - (a.totalMatches ?? 0));
   };
 
   const getDocumentMatches = (message: any): DocumentMatch[] => {
@@ -546,6 +546,11 @@ const CommandInterface = () => {
     const messageToSend = prompt;
     setPrompt("");
     
+    // Open chat view immediately when sending first message
+    if (!hasMessages && !currentSessionId) {
+      setHasMessages(true);
+    }
+    
     console.log('Debug - Before submit:', {
       currentSessionId,
       hasMessages,
@@ -562,6 +567,10 @@ const CommandInterface = () => {
       alert('Backend server is not accessible. Please check if the server is running.');
       // Restore prompt on connectivity error
       setPrompt(messageToSend);
+      // Reset hasMessages if it was the first message
+      if (!currentSessionId) {
+        setHasMessages(false);
+      }
       return;
     }
     
@@ -590,15 +599,22 @@ const CommandInterface = () => {
         // Invalidate messages for the new session
         queryClient.invalidateQueries({ queryKey: ['chat-sessions', 'messages', response.data.sessionId] });
       } else {
-        // For existing sessions, just set hasMessages
-        console.log('Debug - Existing session, setting hasMessages to true');
-        setHasMessages(true);
+        // For existing sessions, ensure hasMessages is set
+        if (!hasMessages) {
+          console.log('Debug - Existing session, setting hasMessages to true');
+          setHasMessages(true);
+        }
       }
     } catch (err: any) {
       console.error('Debug - Submit error:', err);
       
       // Restore prompt on error so user can retry
       setPrompt(messageToSend);
+      
+      // Reset hasMessages if it was the first message and there's an error
+      if (!currentSessionId && !messages.length) {
+        setHasMessages(false);
+      }
       
       // Show user-friendly error message
       if (err.code === 'ECONNABORTED') {
