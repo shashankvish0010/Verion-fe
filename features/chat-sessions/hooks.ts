@@ -30,7 +30,8 @@ export const useSessionMessages = (sessionId: string) => {
     staleTime: 30 * 1000, // 30 seconds
     gcTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: false, // ✅ Disable refetch on window focus
-    refetchOnReconnect: false,
+    refetchOnReconnect: false, // ✅ Disable refetch on reconnect
+    refetchOnMount: false, // ✅ Only refetch if data is stale
   });
 };
 
