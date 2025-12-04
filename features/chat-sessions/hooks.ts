@@ -16,6 +16,8 @@ export const useChatSessions = (page: number = 1, limit: number = 10) => {
     queryFn: () => chatSessionCalls.getSessions(page, limit),
     staleTime: 30 * 1000, // 30 seconds
     gcTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnWindowFocus: false, // ✅ Disable refetch on window focus
+    refetchOnReconnect: false, 
   });
 };
 
@@ -27,6 +29,8 @@ export const useSessionMessages = (sessionId: string) => {
     enabled: !!sessionId,
     staleTime: 30 * 1000, // 30 seconds
     gcTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnWindowFocus: false, // ✅ Disable refetch on window focus
+    refetchOnReconnect: false,
   });
 };
 
@@ -104,15 +108,126 @@ export const useSendMessage = () => {
 
   return useMutation({
     mutationFn: (request: SendMessageRequest) => chatSessionCalls.sendMessage(request),
-    onSuccess: (data, variables) => {
+    onMutate: async (variables) => {
+      // Cancel any outgoing refetches to avoid overwriting optimistic update
+      const sessionId = variables.sessionId;
+      if (sessionId) {
+        await queryClient.cancelQueries({ queryKey: chatSessionKeys.messages(sessionId) });
+      }
+
+      // Snapshot the previous value
+      const previousMessages = sessionId 
+        ? queryClient.getQueryData(chatSessionKeys.messages(sessionId))
+        : null;
+
+      // Optimistically update to add user message immediately
+      if (sessionId) {
+        const optimisticUserMessage = {
+          id: `temp-${Date.now()}`,
+          type: 'user' as const,
+          content: variables.message,
+          createdAt: new Date().toISOString(),
+        };
+
+        queryClient.setQueryData(
+          chatSessionKeys.messages(sessionId),
+          (old: any) => {
+            if (!old?.data?.messages) {
+              return {
+                success: true,
+                data: {
+                  messages: [optimisticUserMessage],
+                  pagination: {
+                    total: 1,
+                    limit: 100,
+                    offset: 0,
+                    hasMore: false,
+                  },
+                },
+              };
+            }
+            return {
+              ...old,
+              data: {
+                ...old.data,
+                messages: [...old.data.messages, optimisticUserMessage],
+                pagination: {
+                  ...old.data.pagination,
+                  total: old.data.pagination.total + 1,
+                },
+              },
+            };
+          }
+        );
+      }
+
+      // Return context with snapshot
+      return { previousMessages, sessionId, message: variables.message };
+    },
+    onError: (err, variables, context) => {
+      // Rollback optimistic update on error
+      if (context?.sessionId && context.previousMessages) {
+        queryClient.setQueryData(
+          chatSessionKeys.messages(context.sessionId),
+          context.previousMessages
+        );
+      }
+    },
+    onSuccess: (data, variables, context) => {
+      // If this is a new session, add optimistic message to the new session
+      if (!variables.sessionId && data.data.sessionId) {
+        const optimisticUserMessage = {
+          id: `temp-${Date.now()}`,
+          type: 'user' as const,
+          content: context?.message || variables.message,
+          createdAt: new Date().toISOString(),
+        };
+
+        queryClient.setQueryData(
+          chatSessionKeys.messages(data.data.sessionId),
+          (old: any) => {
+            if (!old?.data?.messages) {
+              return {
+                success: true,
+                data: {
+                  messages: [optimisticUserMessage],
+                  pagination: {
+                    total: 1,
+                    limit: 100,
+                    offset: 0,
+                    hasMore: false,
+                  },
+                },
+              };
+            }
+            // If messages already exist, add the user message
+            return {
+              ...old,
+              data: {
+                ...old.data,
+                messages: [...old.data.messages, optimisticUserMessage],
+                pagination: {
+                  ...old.data.pagination,
+                  total: old.data.pagination.total + 1,
+                },
+              },
+            };
+          }
+        );
+      }
+
       // If this is a new session, invalidate sessions list
       if (!variables.sessionId) {
         queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
       }
       
-      // Invalidate messages for the session
+      // Invalidate messages for the session to get the real messages from server
+      // This will replace the optimistic update with actual server data
       if (data.data.sessionId) {
-        queryClient.invalidateQueries({ queryKey: chatSessionKeys.messages(data.data.sessionId) });
+        // Use a small delay to ensure optimistic message is visible before refetch
+        setTimeout(() => {
+          queryClient.invalidateQueries({ queryKey: chatSessionKeys.messages(data.data.sessionId) });
+        }, 100);
       }
     },
   });
