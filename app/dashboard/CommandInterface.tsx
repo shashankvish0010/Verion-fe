@@ -676,6 +676,13 @@ const CommandInterface = () => {
     }
   }, [messages.length, hasMessages]);
 
+  // Maintain hasMessages state even during refetches when session exists
+  useEffect(() => {
+    if (currentSessionId && !hasMessages) {
+      setHasMessages(true);
+    }
+  }, [currentSessionId, hasMessages]);
+
   return (
     <div className="w-full min-h-screen flex">
       {/* Sidebar - Always Visible and Sticky */}
