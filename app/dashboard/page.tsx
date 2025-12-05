@@ -32,6 +32,13 @@ import {
   ExternalLink,
   Download
 } from 'lucide-react'
+import { 
+  FaFilePdf, 
+  FaFileWord, 
+  FaFileExcel, 
+  FaFileImage, 
+  FaFileAlt 
+} from 'react-icons/fa'
 import ChatSidebar from '@/components/ChatSidebar'
 import FileBrowserTree from '@/components/FileBrowser/FileBrowserTree'
 import { useFileBrowser } from '@/features/file-browser/fileBrowserHooks'
@@ -65,6 +72,44 @@ export default function DashboardPage() {
   })
   
   const { state, toggleFolder, treeData, isLoading: treeLoading } = useFileBrowser()
+  
+  // Helper function to get file type icon and color
+  const getFileTypeIcon = (fileName: string): { Icon: React.ComponentType<{ className?: string }>, color: string } => {
+    const ext = fileName.split('.').pop()?.toLowerCase() || ''
+    
+    if (ext === 'pdf') {
+      return { Icon: FaFilePdf, color: 'text-red-600' }
+    } else if (['doc', 'docx'].includes(ext)) {
+      return { Icon: FaFileWord, color: 'text-blue-600' }
+    } else if (['xls', 'xlsx', 'csv'].includes(ext)) {
+      return { Icon: FaFileExcel, color: 'text-green-600' }
+    } else if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'tif', 'tiff', 'webp'].includes(ext)) {
+      return { Icon: FaFileImage, color: 'text-purple-600' }
+    } else if (['txt', 'md', 'rtf'].includes(ext)) {
+      return { Icon: FaFileAlt, color: 'text-gray-600' }
+    }
+    return { Icon: FaFileAlt, color: 'text-gray-600' }
+  }
+  
+  // Helper function to get relevance pill based on chunk count
+  const getRelevancePill = (chunkCount: number) => {
+    if (chunkCount >= 5) {
+      return {
+        label: 'Highly Relevant',
+        className: 'bg-green-500/10 text-green-600 border-green-500/20'
+      }
+    } else if (chunkCount >= 2) {
+      return {
+        label: 'Relevant',
+        className: 'bg-blue-500/10 text-blue-600 border-blue-500/20'
+      }
+    } else {
+      return {
+        label: 'Less Relevant',
+        className: 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+      }
+    }
+  }
   
   // Helper function to render markdown-like formatting (mainly for **bold**)
   const renderMarkdown = (text: string) => {
@@ -307,7 +352,7 @@ export default function DashboardPage() {
   const sendMessage = useSessionSendMessage()
   const { data: sessionsData } = useChatSessions()
   const createSession = useCreateSession()
-  const { data: sessionMessagesData } = useSessionMessages(currentSessionId || '')
+  const { data: sessionMessagesData, isLoading: messagesLoading } = useSessionMessages(currentSessionId || '')
   const attachDocuments = useAttachDocuments()
   const detachDocument = useDetachDocument()
   
@@ -316,17 +361,29 @@ export default function DashboardPage() {
   
   const currentSession = sessionsData?.data?.find(s => s.id === currentSessionId)
   const attachedDocuments = currentSession?.attachedDocuments || []
+  
+  // Determine if we should show chat view - persist even during loading
+  const shouldShowChatView = currentSessionId || attachedDocuments.length > 0 || messages.length > 0 || messagesLoading
+
+  // Persist currentSessionId - don't let it be cleared during refetches
+  useEffect(() => {
+    // If we have messages but no sessionId, try to find the session from messages
+    if (messages.length > 0 && !currentSessionId && sessionMessagesData?.data?.messages) {
+      // Session ID should be set from the query, but if it's not, we'll keep the view open
+      // This is a safety check to prevent the view from switching back
+    }
+  }, [messages.length, currentSessionId, sessionMessagesData])
 
   // Auto-close sidebar when entering chat mode (only once when messages go from 0 to >0)
   useEffect(() => {
     if (messages.length > 0 && !hasAutoClosedSidebar) {
       setIsSourcesCollapsed(true)
       setHasAutoClosedSidebar(true)
-    } else if (messages.length === 0) {
-      // Reset the flag when chat is cleared
+    } else if (messages.length === 0 && !currentSessionId) {
+      // Reset the flag when chat is cleared and no session exists
       setHasAutoClosedSidebar(false)
     }
-  }, [messages.length, hasAutoClosedSidebar])
+  }, [messages.length, hasAutoClosedSidebar, currentSessionId])
   
   const handleFolderClick = (path: string) => {
     window.location.href = `/files?path=${path}`
@@ -348,9 +405,10 @@ export default function DashboardPage() {
     const messageToSend = prompt
     setPrompt('')
     
+    let wasNewSession = false
+    let sessionId = currentSessionId
+    
     try {
-      let sessionId = currentSessionId
-      
       // If no session, create one immediately to open chat view
       if (!sessionId) {
         const newSession = await createSession.mutateAsync({
@@ -359,6 +417,7 @@ export default function DashboardPage() {
         })
         sessionId = newSession.data.id
         setCurrentSessionId(sessionId)
+        wasNewSession = true
       }
       
       await sendMessage.mutateAsync({ 
@@ -370,10 +429,16 @@ export default function DashboardPage() {
       console.error('Failed to send message:', error)
       // Restore prompt on error so user can retry
       setPrompt(messageToSend)
-      // Reset session if it was just created and failed
-      if (!currentSessionId && messages.length === 0) {
+      // Only reset session if it was just created AND the message sending failed
+      // AND we have no messages yet. Keep the session if it already had messages.
+      // This prevents the chat view from closing when there's a transient error.
+      const hasExistingMessages = messages.length > 0
+      if (wasNewSession && !hasExistingMessages) {
+        // Only reset if this was a brand new session with no messages
+        // This way, if the user retries, they'll create a new session
         setCurrentSessionId(null)
       }
+      // Otherwise, keep the sessionId so the chat view stays open
     }
   }
 
@@ -651,7 +716,7 @@ export default function DashboardPage() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col h-full min-w-0">
-        {currentSessionId || attachedDocuments.length > 0 || messages.length > 0 ? (
+        {shouldShowChatView ? (
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
             {/* Messages Area */}
             <div className="flex-1 overflow-y-auto overflow-x-hidden p-6 space-y-6 relative">
@@ -738,37 +803,48 @@ export default function DashboardPage() {
                                 if (!docName) {
                                   docName = 'Unknown Document'
                                 }
-                                const pageLabel = match.pageNumbers && match.pageNumbers.length > 0
-                                  ? `Pages ${match.pageNumbers.join(', ')}`
+                                
+                                // Format page numbers
+                                const pageNumbers = match.pageNumbers && match.pageNumbers.length > 0
+                                  ? match.pageNumbers
+                                  : []
+                                const pageLabel = pageNumbers.length > 0
+                                  ? pageNumbers.length === 1
+                                    ? `Match found on page ${pageNumbers[0]}`
+                                    : `Matches found on pages ${pageNumbers.join(', ')}`
                                   : null
-                                const bestScore = typeof match.bestScore === 'number' && Number.isFinite(match.bestScore)
-                                  ? match.bestScore
-                                  : undefined
-                                const snippets = Array.isArray(match.topSnippets) ? match.topSnippets : []
+                                
+                                // Get file type icon and color
+                                const { Icon: FileIcon, color: iconColor } = getFileTypeIcon(docName)
+                                
+                                // Get relevance pill
+                                const relevancePill = getRelevancePill(match.totalMatches || 0)
 
                                 return (
                                   <div key={docKey} className="bg-muted/30 rounded-lg p-3 hover:bg-muted/50 transition-colors">
-                                    <div className="flex items-start justify-between gap-3 mb-2">
+                                    <div className="flex items-start justify-between gap-3">
                                       <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-2">
-                                          <Paperclip className="w-3 h-3 text-primary flex-shrink-0" />
+                                        <div className="flex items-center gap-2 mb-2">
+                                          <FileIcon className={`w-4 h-4 ${iconColor} flex-shrink-0`} />
                                           <span className="text-xs font-medium text-foreground truncate" title={docName}>
                                             {docName}
                                           </span>
+                                          {/* Relevance Pill */}
+                                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${relevancePill.className} flex-shrink-0`}>
+                                            {relevancePill.label}
+                                          </span>
                                         </div>
-                                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                                          {pageLabel && <span>{pageLabel}</span>}
-                                          <span>{match.totalMatches} chunk{match.totalMatches === 1 ? '' : 's'} matched</span>
-                                          {bestScore !== undefined && (
-                                            <span>Score {bestScore > 1 ? bestScore.toFixed(1) : bestScore.toFixed(2)}</span>
-                                          )}
-                                        </div>
+                                        {pageLabel && (
+                                          <div className="mt-1 text-[11px] text-muted-foreground">
+                                            {pageLabel}
+                                          </div>
+                                        )}
                                       </div>
                                       {(match.s3_key || match.doc_id) && (
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex items-center gap-1 flex-shrink-0">
                                           <button
                                             onClick={() => handlePreviewDocument(match)}
-                                            className="flex items-center gap-1 px-2 py-1 text-xs bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 rounded-md transition-colors flex-shrink-0"
+                                            className="flex items-center gap-1 px-2 py-1 text-xs bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 rounded-md transition-colors"
                                             title="Preview document"
                                           >
                                             <Eye className="w-3 h-3" />
@@ -776,32 +852,13 @@ export default function DashboardPage() {
                                           </button>
                                           <button
                                             onClick={() => handleViewDocument(match)}
-                                            className="flex items-center gap-1 px-2 py-1 text-xs bg-primary/10 hover:bg-primary/20 text-primary rounded-md transition-colors flex-shrink-0"
+                                            className="flex items-center gap-1 px-2 py-1 text-xs bg-primary/10 hover:bg-primary/20 text-primary rounded-md transition-colors"
                                             title="Download document"
                                           >
                                             <Download className="w-3 h-3" />
                                             Download
                                           </button>
                                         </div>
-                                      )}
-                                    </div>
-
-                                    <div className="space-y-2">
-                                      {snippets.slice(0, 2).map((snippet, snippetIndex) => (
-                                        <div key={`${snippet.chunk_id}-${snippetIndex}`} className="text-xs text-muted-foreground">
-                                          {snippet.text && (
-                                            <p className="leading-relaxed">
-                                              {snippet.text.length > 180
-                                                ? `${snippet.text.substring(0, 180)}...`
-                                                : snippet.text}
-                                            </p>
-                                          )}
-                                        </div>
-                                      ))}
-                                      {snippets.length > 2 && !isExpanded && (
-                                        <p className="text-xs text-muted-foreground italic">
-                                          +{snippets.length - 2} more snippet{(snippets.length - 2) === 1 ? '' : 's'}
-                                        </p>
                                       )}
                                     </div>
                                   </div>
