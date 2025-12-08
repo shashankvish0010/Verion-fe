@@ -1,7 +1,5 @@
 import { apiClient, aiChatClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
-export type { ProcessingStatusResponse };
-
 // Types and Interfaces
 export interface DocumentSnippet {
   chunk_id: string;
