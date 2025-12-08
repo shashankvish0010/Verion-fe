@@ -115,31 +115,58 @@ export interface AttachDocumentsRequest {
   documents: AttachDocumentRequest[];
 }
 
+export interface ProcessingStatusResponse {
+  success: boolean;
+  data: {
+    id: string;
+    status: 'pending' | 'analyzing' | 'searching' | 'processing' | 'generating' | 'completed' | 'failed';
+    currentStep?: string;
+    progressPercentage?: number;
+    rawQuery?: string;
+    querySpec?: any;
+    response?: {
+      response: string;
+      model?: string;
+      usage?: {
+        inputTokens?: number;
+        outputTokens?: number;
+        totalTokens?: number;
+      };
+      sources?: Array<{
+        chunk_id: string;
+        doc_id: string;
+        original_file_name?: string;
+        text: string;
+        score: number;
+        page_number?: number;
+        section_title?: string;
+        clause_number?: string;
+        source_context?: string;
+      }>;
+      documentMatches?: DocumentMatch[];
+      llmContextChunkIds?: string[];
+      similarFiles?: any[];
+      processingInfo?: any;
+      multiLoopResults?: any;
+    };
+    errorMessage?: string;
+    metadata?: any;
+    createdAt: string;
+    startedAt?: string;
+    completedAt?: string;
+    sessionId?: string;
+  };
+}
+
 export interface SendMessageResponse {
   success: boolean;
   message: string;
   data: {
-    response: string;
-    model?: string;
-    usage?: {
-      inputTokens?: number;
-      outputTokens?: number;
-      totalTokens?: number;
-    };
-    sources?: Array<{
-      chunk_id: string;
-      doc_id: string;
-      original_file_name?: string;
-      text: string;
-      score: number;
-      page_number?: number;
-      section_title?: string;
-      clause_number?: string;
-      source_context?: string;
-    }>;
-    documentMatches?: DocumentMatch[];
-    llmContextChunkIds?: string[];
+    processingId: string;
+    status: 'pending' | 'analyzing' | 'searching' | 'processing' | 'generating';
+    currentStep?: string;
     sessionId: string;
+    createdAt: string;
   };
 }
 
@@ -208,6 +235,12 @@ export const chatSessionCalls = {
   // Send a message (this will use the existing AI chat endpoint but with session support)
   sendMessage: async (request: SendMessageRequest): Promise<SendMessageResponse> => {
     const response = await aiChatClient.post(API_ENDPOINTS.AI_CHAT.SEND_MESSAGE, request);
+    return response.data;
+  },
+
+  // Get processing status for an async message
+  getProcessingStatus: async (processingId: string): Promise<ProcessingStatusResponse> => {
+    const response = await aiChatClient.get(API_ENDPOINTS.AI_CHAT.PROCESSING_STATUS(processingId));
     return response.data;
   },
 

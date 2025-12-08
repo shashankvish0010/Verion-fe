@@ -10,7 +10,8 @@ import {
   useCreateSession,
   useSendMessage as useSessionSendMessage,
   useAttachDocuments,
-  useDetachDocument
+  useDetachDocument,
+  useProcessingStatus
 } from '@/features/chat-sessions'
 import type { DocumentMatch, DocumentSnippet } from '@/features/chat-sessions/calls'
 import { documentCalls } from '@/features/documents/calls'
@@ -70,6 +71,7 @@ export default function DashboardPage() {
   }>({
     open: false,
   })
+  const [currentProcessingId, setCurrentProcessingId] = useState<string | null>(null)
   
   const { state, toggleFolder, treeData, isLoading: treeLoading } = useFileBrowser()
   
@@ -352,9 +354,15 @@ export default function DashboardPage() {
   const sendMessage = useSessionSendMessage()
   const { data: sessionsData } = useChatSessions()
   const createSession = useCreateSession()
-  const { data: sessionMessagesData, isLoading: messagesLoading } = useSessionMessages(currentSessionId || '')
+  const { data: sessionMessagesData, isLoading: messagesLoading, refetch: refetchMessages } = useSessionMessages(currentSessionId || '')
   const attachDocuments = useAttachDocuments()
   const detachDocument = useDetachDocument()
+  
+  // Poll for processing status when we have a processingId
+  const { data: processingStatus } = useProcessingStatus(
+    currentProcessingId,
+    !!currentProcessingId
+  )
   
   // Use session messages if we have a session
   const messages = sessionMessagesData?.data?.messages || []
@@ -384,6 +392,30 @@ export default function DashboardPage() {
       setHasAutoClosedSidebar(false)
     }
   }, [messages.length, hasAutoClosedSidebar, currentSessionId])
+
+  // Handle processing completion
+  useEffect(() => {
+    if (processingStatus?.data?.status === 'completed' && processingStatus.data.response) {
+      // Processing completed, refresh messages to get the new assistant response
+      if (currentSessionId) {
+        refetchMessages()
+      }
+      // Clear processing ID
+      setCurrentProcessingId(null)
+    } else if (processingStatus?.data?.status === 'failed') {
+      // Processing failed, show error and clear processing ID
+      console.error('Processing failed:', processingStatus.data.errorMessage)
+      setCurrentProcessingId(null)
+    }
+  }, [processingStatus?.data?.status, currentSessionId, refetchMessages])
+
+  // Stop polling when session changes or is deleted
+  useEffect(() => {
+    // Clear processing ID when session changes or is deleted
+    if (!currentSessionId) {
+      setCurrentProcessingId(null)
+    }
+  }, [currentSessionId])
   
   const handleFolderClick = (path: string) => {
     window.location.href = `/files?path=${path}`
@@ -420,11 +452,16 @@ export default function DashboardPage() {
         wasNewSession = true
       }
       
-      await sendMessage.mutateAsync({ 
+      const response = await sendMessage.mutateAsync({ 
         message: messageToSend,
         sessionId: sessionId || undefined,
         searchMode: activeSearchMode === 'docs' ? 'document' : activeSearchMode === 'web' ? 'web' : 'all'
       })
+      
+      // Start tracking processing status
+      if (response.data.processingId) {
+        setCurrentProcessingId(response.data.processingId)
+      }
     } catch (error) {
       console.error('Failed to send message:', error)
       // Restore prompt on error so user can retry
@@ -445,12 +482,15 @@ export default function DashboardPage() {
   const handleSessionSelect = (sessionId: string | null) => {
     setCurrentSessionId(sessionId)
     setShowChatHistory(false)
+    // Stop polling for previous session's processing
+    setCurrentProcessingId(null)
   }
 
   const handleNewChat = () => {
     setCurrentSessionId(null)
     setAttachedFiles([])
     setHasAutoClosedSidebar(false) // Reset auto-close flag when starting new chat
+    setCurrentProcessingId(null) // Clear any ongoing processing
   }
 
   const handleFileAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -892,19 +932,49 @@ export default function DashboardPage() {
                 </div>
               ))}
               
-              {/* Loading indicator */}
-              {sendMessage.isPending && (
+              {/* Processing status indicator */}
+              {(sendMessage.isPending || currentProcessingId) && (
                 <div className="flex justify-start">
-                  <div className="flex items-start space-x-4">
-                    <div className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center flex-shrink-0">
+                  <div className="flex items-start space-x-4 max-w-[85%] min-w-0">
+                    <div className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center flex-shrink-0 relative">
                       <span className="text-sm font-semibold text-secondary-foreground">K</span>
+                      {/* Pulsing ring animation */}
+                      <div className="absolute inset-0 rounded-full bg-primary/20 animate-ping"></div>
                     </div>
-                    <div className="bg-card rounded-lg px-4 py-3">
-                      <div className="flex space-x-1">
-                        <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce"></div>
-                        <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
-                        <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
+                    <div className="bg-card rounded-lg px-4 py-3 border border-border shadow-sm min-w-0 flex-1">
+                      <div className="flex items-center gap-3">
+                        {/* Animated dots */}
+                        <div className="flex space-x-1 flex-shrink-0">
+                          <div className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0s' }}></div>
+                          <div className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.15s' }}></div>
+                          <div className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.3s' }}></div>
+                        </div>
+                        
+                        {/* Message and percentage in one line */}
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <span className="text-sm text-muted-foreground flex-1 min-w-0">
+                            {processingStatus?.data?.currentStep || 'Processing started'}
+                          </span>
+                          {processingStatus?.data?.progressPercentage !== undefined && (
+                            <span className="text-sm font-medium text-muted-foreground flex-shrink-0">
+                              {processingStatus.data.progressPercentage}%
+                            </span>
+                          )}
+                        </div>
                       </div>
+                      
+                      {/* Progress bar below */}
+                      {processingStatus?.data?.progressPercentage !== undefined && (
+                        <div className="mt-2 w-full bg-muted/50 rounded-full h-1.5 overflow-hidden">
+                          <div 
+                            className="bg-primary/60 h-1.5 rounded-full transition-all duration-500 ease-out relative overflow-hidden"
+                            style={{ width: `${processingStatus.data.progressPercentage}%` }}
+                          >
+                            {/* Shimmer effect */}
+                            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer"></div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -981,7 +1051,7 @@ export default function DashboardPage() {
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
                     className="w-full h-14 px-6 pr-24 text-base rounded-xl"
-                    disabled={sendMessage.isPending}
+                    disabled={sendMessage.isPending || !!currentProcessingId}
                   />
                   <div className="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-2">
                     {/* Attach Documents Button - Only show in docs mode */}

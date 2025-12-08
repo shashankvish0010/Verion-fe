@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { chatSessionCalls, ChatSession, CreateSessionRequest, UpdateSessionRequest, SendMessageRequest, AttachDocumentRequest, AttachDocumentsRequest } from './calls';
+import { chatSessionCalls, ChatSession, CreateSessionRequest, UpdateSessionRequest, SendMessageRequest, AttachDocumentRequest, AttachDocumentsRequest, ProcessingStatusResponse } from './calls';
+import { useEffect, useRef } from 'react';
 
 // Query keys
 export const chatSessionKeys = {
@@ -7,6 +8,7 @@ export const chatSessionKeys = {
   sessions: () => [...chatSessionKeys.all, 'sessions'] as const,
   session: (id: string) => [...chatSessionKeys.all, 'session', id] as const,
   messages: (id: string) => [...chatSessionKeys.all, 'messages', id] as const,
+  processingStatus: (processingId: string) => [...chatSessionKeys.all, 'processing', processingId] as const,
 };
 
 // Hook to get all chat sessions with pagination
@@ -100,6 +102,30 @@ export const useArchiveSession = () => {
       // Invalidate sessions list
       queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
     },
+  });
+};
+
+// Hook to poll processing status
+export const useProcessingStatus = (processingId: string | null, enabled: boolean = true) => {
+  return useQuery({
+    queryKey: chatSessionKeys.processingStatus(processingId || ''),
+    queryFn: () => {
+      if (!processingId) {
+        throw new Error('Processing ID is required');
+      }
+      return chatSessionCalls.getProcessingStatus(processingId);
+    },
+    enabled: enabled && !!processingId,
+    refetchInterval: (query) => {
+      const data = query.state.data as ProcessingStatusResponse | undefined;
+      // Stop polling if completed or failed
+      if (data?.data?.status === 'completed' || data?.data?.status === 'failed') {
+        return false;
+      }
+      // Poll every 5 seconds for active processing
+      return 5000;
+    },
+    staleTime: 0, // Always consider data stale to ensure fresh polling
   });
 };
 
@@ -222,14 +248,8 @@ export const useSendMessage = () => {
         queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
       }
       
-      // Invalidate messages for the session to get the real messages from server
-      // This will replace the optimistic update with actual server data
-      if (data.data.sessionId) {
-        // Use a small delay to ensure optimistic message is visible before refetch
-        setTimeout(() => {
-          queryClient.invalidateQueries({ queryKey: chatSessionKeys.messages(data.data.sessionId) });
-        }, 100);
-      }
+      // Note: We no longer invalidate messages here because we're using async processing
+      // The messages will be updated when processing completes via the polling hook
     },
   });
 };

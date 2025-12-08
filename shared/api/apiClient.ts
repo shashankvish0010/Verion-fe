@@ -72,6 +72,7 @@ export const API_ENDPOINTS = {
   },
   AI_CHAT: {
     SEND_MESSAGE: '/api/v1/ai-chat/send',
+    PROCESSING_STATUS: (processingId: string) => `/api/v1/ai-chat/processing/${processingId}`,
     HISTORY: '/api/v1/ai-chat/history',
     CLEAR_HISTORY: '/api/v1/ai-chat/clear',
     SUGGESTIONS: '/api/v1/ai-chat/suggestions',
