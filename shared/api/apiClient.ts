@@ -33,6 +33,12 @@ const DASHBOARD_STATS_CONFIG = {
   timeout: 30000, // 30 seconds for dashboard stats (S3 counting can be slow)
 } as const;
 
+// File browser configuration with extended timeout for S3 operations
+const FILE_BROWSER_CONFIG = {
+  ...API_CONFIG,
+  timeout: 120000, // 120 seconds for file browser operations (S3 listing/searching can be slow with large buckets)
+} as const;
+
 // API endpoints
 export const API_ENDPOINTS = {
   AUTH: {
@@ -310,6 +316,47 @@ const createDashboardStatsClient = (): AxiosInstance => {
 }
 
 export const dashboardStatsClient = createDashboardStatsClient()
+
+// Create a separate client for file browser operations with extended timeout
+const createFileBrowserClient = (): AxiosInstance => {
+  const client = axios.create(FILE_BROWSER_CONFIG)
+
+  // Add auth token to requests
+  client.interceptors.request.use(
+    (config: InternalAxiosRequestConfig) => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`
+      }
+      return config
+    },
+    (error) => {
+      return Promise.reject(error)
+    }
+  )
+
+  // Handle auth errors and responses
+  client.interceptors.response.use(
+    (response: AxiosResponse) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        // Token expired or invalid
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('token')
+          localStorage.removeItem('user')
+          if (window.location.pathname !== '/') {
+            window.location.href = '/'
+          }
+        }
+      }
+      return Promise.reject(error)
+    }
+  )
+
+  return client
+}
+
+export const fileBrowserClient = createFileBrowserClient()
 
 // Helper functions
 export const handleApiError = (error: any): string => {

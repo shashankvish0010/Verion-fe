@@ -1,5 +1,5 @@
 import { FileItem, FolderStructure, BrowseResult, SearchResult, SearchFilters, StorageStats } from './types';
-import { apiClient } from '@/shared/api/apiClient';
+import { apiClient, fileBrowserClient } from '@/shared/api/apiClient';
 
 class FileBrowserApi {
   private async request<T>(
@@ -7,7 +7,7 @@ class FileBrowserApi {
     options: any = {}
   ): Promise<T> {
     try {
-      const response = await apiClient({
+      const response = await fileBrowserClient({
         url: endpoint,
         ...options,
       });

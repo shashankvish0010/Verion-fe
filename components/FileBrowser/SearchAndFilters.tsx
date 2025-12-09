@@ -34,16 +34,10 @@ const SearchAndFilters: React.FC<SearchAndFiltersProps> = ({
   const [localQuery, setLocalQuery] = useState(searchQuery);
   const [localFilters, setLocalFilters] = useState<SearchFilters>(filters);
 
-  // Debounce search
+  // Keep local query in sync when the external query changes (e.g., clearing search)
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (localQuery !== searchQuery) {
-        onSearchChange(localQuery);
-      }
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [localQuery, searchQuery, onSearchChange]);
+    setLocalQuery(searchQuery);
+  }, [searchQuery]);
 
   // Update local filters when props change
   useEffect(() => {
@@ -98,7 +92,7 @@ const SearchAndFilters: React.FC<SearchAndFiltersProps> = ({
   return (
     <div className="flex items-center space-x-4">
       {/* Search Bar */}
-      <form onSubmit={handleSearch} className="relative">
+      <form onSubmit={handleSearch} className="flex items-center space-x-2">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input
@@ -118,6 +112,14 @@ const SearchAndFilters: React.FC<SearchAndFiltersProps> = ({
             </button>
           )}
         </div>
+        <button
+          type="submit"
+          disabled={loading}
+          className="px-3 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+        >
+          <Search className="w-4 h-4" />
+          <span className="text-sm font-medium">Search</span>
+        </button>
       </form>
 
       {/* Filter Toggle */}
