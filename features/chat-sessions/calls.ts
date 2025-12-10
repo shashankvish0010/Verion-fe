@@ -1,4 +1,5 @@
 import { apiClient, aiChatClient, API_ENDPOINTS } from '@/shared/api/apiClient';
+import type { SendMessageJobResponse, JobStatusResponse } from '@/features/ai-chat/calls';
 
 // Types and Interfaces
 export interface DocumentSnippet {
@@ -115,60 +116,55 @@ export interface AttachDocumentsRequest {
   documents: AttachDocumentRequest[];
 }
 
+// ProcessingStatusResponse now uses the new queue-based JobStatusResponse format
+// We keep the old interface name for backward compatibility in components
 export interface ProcessingStatusResponse {
   success: boolean;
   data: {
     id: string;
-    status: 'pending' | 'analyzing' | 'searching' | 'processing' | 'generating' | 'completed' | 'failed';
-    currentStep?: string;
-    progressPercentage?: number;
-    rawQuery?: string;
-    querySpec?: any;
-    response?: {
-      response: string;
-      model?: string;
-      usage?: {
-        inputTokens?: number;
-        outputTokens?: number;
-        totalTokens?: number;
-      };
-      sources?: Array<{
-        chunk_id: string;
-        doc_id: string;
-        original_file_name?: string;
-        text: string;
-        score: number;
-        page_number?: number;
-        section_title?: string;
-        clause_number?: string;
-        source_context?: string;
-      }>;
-      documentMatches?: DocumentMatch[];
-      llmContextChunkIds?: string[];
-      similarFiles?: any[];
-      processingInfo?: any;
-      multiLoopResults?: any;
-    };
-    errorMessage?: string;
-    metadata?: any;
+    status: 'waiting' | 'active' | 'completed' | 'failed';
+    progress: number;
     createdAt: string;
-    startedAt?: string;
-    completedAt?: string;
+    processedAt?: string | null;
+    finishedAt?: string | null;
+    result?: {
+      success: boolean;
+      response: {
+        text: string;
+        model?: string;
+        usage?: {
+          inputTokens?: number;
+          outputTokens?: number;
+          totalTokens?: number;
+        };
+        sources?: Array<{
+          chunk_id: string;
+          doc_id: string;
+          original_file_name?: string;
+          s3_url?: string;
+          s3_key?: string;
+          text: string;
+          score: number;
+          page_number?: number;
+          section_title?: string;
+          clause_number?: string;
+          source_context?: string;
+        }>;
+        documentMatches?: DocumentMatch[];
+        llmContextChunkIds?: string[];
+        similarFiles?: any[];
+        processingInfo?: any;
+        multiLoopResults?: any;
+      };
+      routingDecision?: string;
+    };
+    error?: string;
     sessionId?: string;
   };
 }
 
-export interface SendMessageResponse {
-  success: boolean;
-  message: string;
-  data: {
-    processingId: string;
-    status: 'pending' | 'analyzing' | 'searching' | 'processing' | 'generating';
-    currentStep?: string;
-    sessionId: string;
-    createdAt: string;
-  };
-}
+// SendMessageResponse now uses the queue-based API format
+export type SendMessageResponse = SendMessageJobResponse;
 
 // API Calls
 export const chatSessionCalls = {
@@ -232,16 +228,45 @@ export const chatSessionCalls = {
     return response.data;
   },
 
-  // Send a message (this will use the existing AI chat endpoint but with session support)
+  // Send a message (queue-based - returns jobId immediately)
   sendMessage: async (request: SendMessageRequest): Promise<SendMessageResponse> => {
     const response = await aiChatClient.post(API_ENDPOINTS.AI_CHAT.SEND_MESSAGE, request);
     return response.data;
   },
 
-  // Get processing status for an async message
-  getProcessingStatus: async (processingId: string): Promise<ProcessingStatusResponse> => {
-    const response = await aiChatClient.get(API_ENDPOINTS.AI_CHAT.PROCESSING_STATUS(processingId));
-    return response.data;
+  // Get job status for an async message (uses new queue-based status endpoint)
+  getProcessingStatus: async (jobId: string): Promise<ProcessingStatusResponse> => {
+    const response = await aiChatClient.get(API_ENDPOINTS.AI_CHAT.STATUS(jobId));
+    // Transform the response to match ProcessingStatusResponse format for backward compatibility
+    const jobStatus: JobStatusResponse = response.data;
+    return {
+      success: jobStatus.success,
+      data: {
+        id: jobStatus.data.id,
+        status: jobStatus.data.status,
+        progress: jobStatus.data.progress,
+        createdAt: jobStatus.data.createdAt,
+        processedAt: jobStatus.data.processedAt,
+        finishedAt: jobStatus.data.finishedAt,
+        result: jobStatus.data.result ? {
+          success: jobStatus.data.result.success,
+          response: {
+            text: jobStatus.data.result.response.text,
+            model: jobStatus.data.result.response.model,
+            usage: jobStatus.data.result.response.usage,
+            sources: jobStatus.data.result.response.sources,
+            documentMatches: jobStatus.data.result.response.documentMatches,
+            llmContextChunkIds: jobStatus.data.result.response.llmContextChunkIds,
+            similarFiles: jobStatus.data.result.response.similarFiles,
+            processingInfo: jobStatus.data.result.response.processingInfo,
+            multiLoopResults: jobStatus.data.result.response.multiLoopResults,
+          },
+          routingDecision: jobStatus.data.result.routingDecision,
+        } : undefined,
+        error: jobStatus.data.error,
+        sessionId: jobStatus.data.result?.response ? undefined : undefined, // sessionId not in new API, will be handled by backend
+      },
+    };
   },
 
   // Attach a document to a chat session

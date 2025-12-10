@@ -7,6 +7,11 @@ export type {
   ChatRequest,
   ChatResponse,
   ChatHistoryResponse,
+  SendMessageJobResponse,
+  JobStatusResponse,
+  JobStatusData,
+  QueueMetricsResponse,
+  QueueMetricsData,
 } from './calls';
 
 // Re-export query keys

@@ -26,6 +26,15 @@ export interface ChatRequest {
   message: string;
   documentIds?: string[];
   context?: string;
+  sessionId?: string;
+  searchMode?: 'all' | 'document' | 'web';
+  priority?: boolean;
+  searchOptions?: {
+    maxResults?: number;
+    minScore?: number;
+    searchType?: string;
+    model?: string;
+  };
 }
 
 export interface ChatResponse {
@@ -62,10 +71,84 @@ export interface ChatHistoryResponse {
   data: ChatMessage[];
 }
 
+// Queue-based API Types
+export interface SendMessageJobResponse {
+  success: boolean;
+  message: string;
+  data: {
+    jobId: string;
+    sessionId?: string;
+    status: 'queued';
+    estimatedWaitTime?: string;
+  };
+}
+
+export interface JobStatusData {
+  id: string;
+  status: 'waiting' | 'active' | 'completed' | 'failed';
+  progress: number;
+  createdAt: string;
+  processedAt?: string | null;
+  finishedAt?: string | null;
+  result?: {
+    success: boolean;
+    response: {
+      text: string;
+      model?: string;
+      usage?: {
+        inputTokens?: number;
+        outputTokens?: number;
+        totalTokens?: number;
+      };
+      sources?: Array<{
+        chunk_id: string;
+        doc_id: string;
+        original_file_name?: string;
+        s3_url?: string;
+        s3_key?: string;
+        text: string;
+        score: number;
+        page_number?: number;
+        section_title?: string;
+        clause_number?: string;
+        source_context?: string;
+      }>;
+      documentMatches?: any[];
+      llmContextChunkIds?: string[];
+      similarFiles?: any[];
+      processingInfo?: any;
+      multiLoopResults?: any;
+    };
+    routingDecision?: string;
+  };
+  error?: string;
+}
+
+export interface JobStatusResponse {
+  success: boolean;
+  data: JobStatusData;
+}
+
+export interface QueueMetricsData {
+  queue: {
+    waiting: number;
+    active: number;
+    completed: number;
+    failed: number;
+    delayed: number;
+  };
+  timestamp: string;
+}
+
+export interface QueueMetricsResponse {
+  success: boolean;
+  data: QueueMetricsData;
+}
+
 // API Calls
 export const aiChatCalls = {
-  // Send chat message
-  sendMessage: async (request: ChatRequest): Promise<ChatResponse> => {
+  // Send chat message (queue-based - returns jobId immediately)
+  sendMessage: async (request: ChatRequest): Promise<SendMessageJobResponse> => {
     const response = await aiChatClient.post(API_ENDPOINTS.AI_CHAT.SEND_MESSAGE, request);
     return response.data;
   },
@@ -85,6 +168,24 @@ export const aiChatCalls = {
   // Get chat suggestions
   getSuggestions: async (): Promise<{ success: boolean; data: string[] }> => {
     const response = await apiClient.get(API_ENDPOINTS.AI_CHAT.SUGGESTIONS);
+    return response.data;
+  },
+
+  // Get job status by jobId
+  getJobStatus: async (jobId: string): Promise<JobStatusResponse> => {
+    const response = await aiChatClient.get(API_ENDPOINTS.AI_CHAT.STATUS(jobId));
+    return response.data;
+  },
+
+  // Get job status by jobId (alternative endpoint)
+  getJobStatusByJobId: async (jobId: string): Promise<JobStatusResponse> => {
+    const response = await aiChatClient.get(API_ENDPOINTS.AI_CHAT.JOB(jobId));
+    return response.data;
+  },
+
+  // Get queue metrics
+  getQueueMetrics: async (): Promise<QueueMetricsResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.AI_CHAT.QUEUE_METRICS);
     return response.data;
   },
 

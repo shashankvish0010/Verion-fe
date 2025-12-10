@@ -7,6 +7,8 @@ export const aiChatKeys = {
   all: ['ai-chat'] as const,
   history: () => [...aiChatKeys.all, 'history'] as const,
   suggestions: () => [...aiChatKeys.all, 'suggestions'] as const,
+  jobStatus: (jobId: string) => [...aiChatKeys.all, 'job-status', jobId] as const,
+  queueMetrics: () => [...aiChatKeys.all, 'queue-metrics'] as const,
 };
 
 // Hook to get chat history
@@ -23,22 +25,22 @@ export const useChatHistory = () => {
   });
 };
 
-// Hook to send chat message
+// Hook to send chat message (queue-based - returns jobId)
 export const useSendMessage = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: aiChatCalls.sendMessage,
     onSuccess: (data, variables) => {
-      console.log('🎉 Chat message sent successfully:', {
+      console.log('🎉 Chat message queued successfully:', {
         success: data.success,
         message: data.message,
-        responseLength: data.data?.response?.length || 0,
-        responsePreview: data.data?.response?.substring(0, 100) + '...',
-        model: data.data?.model
+        jobId: data.data?.jobId,
+        sessionId: data.data?.sessionId,
+        status: data.data?.status,
       });
 
-      // Add user message to chat history
+      // Add user message to chat history immediately
       const userMessage: ChatMessage = {
         id: Date.now().toString(),
         type: 'user',
@@ -47,43 +49,22 @@ export const useSendMessage = () => {
         documentIds: variables.documentIds,
       };
 
-      // Add AI response to chat history
-      const aiMessage: ChatMessage = {
-        id: (Date.now() + 1).toString(),
-        type: 'assistant',
-        content: data.data.response,
-        timestamp: new Date(),
-        sources: data.data.sources,
-      };
-
-      console.log('💬 Adding messages to chat history:', {
-        userMessage: userMessage.content,
-        aiMessage: aiMessage.content,
-        aiMessageLength: aiMessage.content.length
-      });
-
-      // Update chat history in cache (works even if none exists yet)
+      // Update chat history in cache with user message
       queryClient.setQueryData(aiChatKeys.history(), (old: any) => {
         if (old?.data) {
-          const newData = {
+          return {
             ...old,
-            data: [...old.data, userMessage, aiMessage],
+            data: [...old.data, userMessage],
           };
-          console.log('📝 Updated chat history cache:', {
-            totalMessages: newData.data.length,
-            lastMessage: newData.data[newData.data.length - 1]?.content?.substring(0, 50) + '...'
-          });
-          return newData;
         }
-        console.log('ℹ️ Initializing chat history cache with first messages');
         return {
           success: true,
           message: 'Chat initialized',
-          data: [userMessage, aiMessage],
+          data: [userMessage],
         };
       });
 
-      // No need to invalidate since we're updating the cache directly
+      // Note: AI response will be added when job completes (via useJobStatus hook)
     },
     onError: (error: any) => {
       const errorMessage = error?.message || 'Failed to send message';
@@ -175,5 +156,72 @@ export const useSummarizeDocument = () => {
       
       toast.error(errorMessage);
     },
+  });
+};
+
+// Hook to poll job status
+export const useJobStatus = (jobId: string | null, enabled: boolean = true, pollInterval: number = 1000) => {
+  const queryClient = useQueryClient();
+
+  return useQuery({
+    queryKey: aiChatKeys.jobStatus(jobId || ''),
+    queryFn: () => {
+      if (!jobId) {
+        throw new Error('Job ID is required');
+      }
+      return aiChatCalls.getJobStatus(jobId);
+    },
+    enabled: enabled && !!jobId,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      // Stop polling if completed or failed
+      if (data?.data?.status === 'completed' || data?.data?.status === 'failed') {
+        // When job completes, add AI response to chat history
+        if (data?.data?.status === 'completed' && data?.data?.result?.response) {
+          const response = data.data.result.response;
+          const aiMessage: ChatMessage = {
+            id: Date.now().toString(),
+            type: 'assistant',
+            content: response.text,
+            timestamp: new Date(),
+            sources: response.sources,
+          };
+
+          queryClient.setQueryData(aiChatKeys.history(), (old: any) => {
+            if (old?.data) {
+              return {
+                ...old,
+                data: [...old.data, aiMessage],
+              };
+            }
+            return {
+              success: true,
+              message: 'Chat response received',
+              data: [aiMessage],
+            };
+          });
+        }
+        return false;
+      }
+      // Poll every pollInterval ms (default 1000ms = 1s)
+      return pollInterval;
+    },
+    staleTime: 0, // Always consider data stale to ensure fresh polling
+    retry: 2,
+  });
+};
+
+// Hook to get queue metrics
+export const useQueueMetrics = (autoRefresh: boolean = true, refreshInterval: number = 10000) => {
+  return useQuery({
+    queryKey: aiChatKeys.queueMetrics(),
+    queryFn: aiChatCalls.getQueueMetrics,
+    enabled: autoRefresh,
+    staleTime: 5 * 1000, // 5 seconds
+    gcTime: 30 * 1000, // 30 seconds
+    retry: 2,
+    refetchInterval: autoRefresh ? refreshInterval : false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 }; 

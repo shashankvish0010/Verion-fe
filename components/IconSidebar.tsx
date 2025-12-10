@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { 
   Upload, 
   FileBarChart, 
@@ -27,6 +27,7 @@ interface IconSidebarProps {
 
 export default function IconSidebar({ activeFeature }: IconSidebarProps) {
   const router = useRouter()
+  const pathname = usePathname()
   const [hoveredItem, setHoveredItem] = useState<string | null>(null)
 
   const sidebarItems: SidebarItem[] = [
@@ -98,9 +99,8 @@ export default function IconSidebar({ activeFeature }: IconSidebarProps) {
           const isHovered = hoveredItem === item.label
           const isActive = activeFeature === item.label
           
-          // Check if current path matches the item href
-          const currentPath = typeof window !== 'undefined' ? window.location.pathname : ''
-          const isCurrentPage = currentPath === item.href
+          // Check if current path matches the item href (SSR-safe)
+          const isCurrentPage = pathname === item.href
           
           return (
             <div

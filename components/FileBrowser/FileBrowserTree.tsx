@@ -146,7 +146,10 @@ const FileBrowserTree: React.FC<FileBrowserTreeProps> = ({
                <div key={index} className="flex items-center py-2 px-3 rounded-md animate-pulse">
                  <div className="w-4 h-4 mr-2 rounded bg-muted"></div>
                  <div className="w-4 h-4 mr-2 rounded bg-muted"></div>
-                 <div className="flex-1 h-4 rounded bg-muted" style={{ width: `${60 + Math.random() * 40}%` }}></div>
+                <div
+                  className="flex-1 h-4 rounded bg-muted"
+                  style={{ width: `${70 + (index % 3) * 10}%` }}
+                ></div>
                </div>
              ))}
            </div>
