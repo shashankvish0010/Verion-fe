@@ -33,6 +33,7 @@ import {
   ExternalLink,
   Download
 } from 'lucide-react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { 
   FaFilePdf, 
   FaFileWord, 
@@ -61,7 +62,10 @@ export default function DashboardPage() {
   const [attachedFiles, setAttachedFiles] = useState<File[]>([])
   const [isSourcesCollapsed, setIsSourcesCollapsed] = useState(false)
   const [hasAutoClosedSidebar, setHasAutoClosedSidebar] = useState(false)
-  const [expandedSources, setExpandedSources] = useState<{ [messageId: string]: boolean }>({})
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const [expandedSourceGroups, setExpandedSourceGroups] = useState<Record<string, { exact: boolean; relevant: boolean; less: boolean }>>({})
   const [previewState, setPreviewState] = useState<{
     open: boolean;
     s3Key?: string;
@@ -71,9 +75,61 @@ export default function DashboardPage() {
   }>({
     open: false,
   })
-  const [currentProcessingId, setCurrentProcessingId] = useState<string | null>(null)
+  const [currentJobId, setCurrentJobId] = useState<string | null>(null)
+  const hasHydratedRef = useRef(false)
   
   const { state, toggleFolder, treeData, isLoading: treeLoading } = useFileBrowser()
+
+  // Hydrate session/job from URL or localStorage
+  useEffect(() => {
+    if (hasHydratedRef.current) return
+    const paramsSessionId = searchParams.get('sessionId')
+    const paramsJobId = searchParams.get('jobId')
+    const storedSessionId = typeof window !== 'undefined' ? localStorage.getItem('sessionId') : null
+    const storedJobId = typeof window !== 'undefined' ? localStorage.getItem('jobId') : null
+
+    if (paramsSessionId || storedSessionId) {
+      setCurrentSessionId(paramsSessionId || storedSessionId)
+    }
+    if (paramsJobId || storedJobId) {
+      setCurrentJobId(paramsJobId || storedJobId)
+    }
+
+    hasHydratedRef.current = true
+  }, [searchParams])
+
+  // Persist session/job to URL and storage
+  useEffect(() => {
+    if (!hasHydratedRef.current) return
+    const sp = new URLSearchParams(searchParams.toString())
+
+    if (currentSessionId) {
+      sp.set('sessionId', currentSessionId)
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('sessionId', currentSessionId)
+      }
+    } else {
+      sp.delete('sessionId')
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('sessionId')
+      }
+    }
+
+    if (currentJobId) {
+      sp.set('jobId', currentJobId)
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('jobId', currentJobId)
+      }
+    } else {
+      sp.delete('jobId')
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('jobId')
+      }
+    }
+
+    const query = sp.toString()
+    router.replace(`${pathname}${query ? `?${query}` : ''}`, { scroll: false })
+  }, [currentSessionId, currentJobId, pathname, router, searchParams])
   
   // Helper function to get file type icon and color
   const getFileTypeIcon = (fileName: string): { Icon: React.ComponentType<{ className?: string }>, color: string } => {
@@ -126,11 +182,17 @@ export default function DashboardPage() {
     })
   }
   
-  const toggleSourceExpansion = (messageId: string) => {
-    setExpandedSources(prev => ({
-      ...prev,
-      [messageId]: !prev[messageId]
-    }))
+  const toggleSourceGroup = (messageId: string, group: 'exact' | 'relevant' | 'less') => {
+    setExpandedSourceGroups(prev => {
+      const current = prev[messageId] ?? { exact: true, relevant: false, less: false }
+      return {
+        ...prev,
+        [messageId]: {
+          ...current,
+          [group]: !current[group],
+        },
+      }
+    })
   }
 
   const buildDocumentMatchesFromSources = (sources: any[] = []): DocumentMatch[] => {
@@ -358,10 +420,10 @@ export default function DashboardPage() {
   const attachDocuments = useAttachDocuments()
   const detachDocument = useDetachDocument()
   
-  // Poll for processing status when we have a processingId
+  // Poll for job status when we have a jobId
   const { data: processingStatus } = useProcessingStatus(
-    currentProcessingId,
-    !!currentProcessingId
+    currentJobId,
+    !!currentJobId
   )
   
   // Use session messages if we have a session
@@ -393,27 +455,27 @@ export default function DashboardPage() {
     }
   }, [messages.length, hasAutoClosedSidebar, currentSessionId])
 
-  // Handle processing completion
+  // Handle job completion (queue-based API)
   useEffect(() => {
-    if (processingStatus?.data?.status === 'completed' && processingStatus.data.response) {
-      // Processing completed, refresh messages to get the new assistant response
+    if (processingStatus?.data?.status === 'completed' && processingStatus.data.result?.response) {
+      // Job completed, refresh messages to get the new assistant response
       if (currentSessionId) {
         refetchMessages()
       }
-      // Clear processing ID
-      setCurrentProcessingId(null)
+      // Clear job ID
+      setCurrentJobId(null)
     } else if (processingStatus?.data?.status === 'failed') {
-      // Processing failed, show error and clear processing ID
-      console.error('Processing failed:', processingStatus.data.errorMessage)
-      setCurrentProcessingId(null)
+      // Job failed, show error and clear job ID
+      console.error('Job failed:', processingStatus.data.error)
+      setCurrentJobId(null)
     }
   }, [processingStatus?.data?.status, currentSessionId, refetchMessages])
 
   // Stop polling when session changes or is deleted
   useEffect(() => {
-    // Clear processing ID when session changes or is deleted
+    // Clear job ID when session changes or is deleted
     if (!currentSessionId) {
-      setCurrentProcessingId(null)
+      setCurrentJobId(null)
     }
   }, [currentSessionId])
   
@@ -458,9 +520,9 @@ export default function DashboardPage() {
         searchMode: activeSearchMode === 'docs' ? 'document' : activeSearchMode === 'web' ? 'web' : 'all'
       })
       
-      // Start tracking processing status
-      if (response.data.processingId) {
-        setCurrentProcessingId(response.data.processingId)
+      // Start tracking job status (queue-based API returns jobId)
+      if (response.data.jobId) {
+        setCurrentJobId(response.data.jobId)
       }
     } catch (error) {
       console.error('Failed to send message:', error)
@@ -482,15 +544,15 @@ export default function DashboardPage() {
   const handleSessionSelect = (sessionId: string | null) => {
     setCurrentSessionId(sessionId)
     setShowChatHistory(false)
-    // Stop polling for previous session's processing
-    setCurrentProcessingId(null)
+    // Stop polling for previous session's job
+    setCurrentJobId(null)
   }
 
   const handleNewChat = () => {
     setCurrentSessionId(null)
     setAttachedFiles([])
     setHasAutoClosedSidebar(false) // Reset auto-close flag when starting new chat
-    setCurrentProcessingId(null) // Clear any ongoing processing
+    setCurrentJobId(null) // Clear any ongoing job
   }
 
   const handleFileAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -815,8 +877,42 @@ export default function DashboardPage() {
                           return null
                         }
 
-                        const isExpanded = expandedSources[message.id] || false
-                        const matchesToShow = isExpanded ? matches : matches.slice(0, 3)
+                        const sortedMatches = [...matches].sort((a, b) => {
+                          const aCount = a.totalMatches ?? 0
+                          const bCount = b.totalMatches ?? 0
+                          if (bCount !== aCount) return bCount - aCount
+                          const aScore = typeof a.bestScore === 'number' ? a.bestScore : 0
+                          const bScore = typeof b.bestScore === 'number' ? b.bestScore : 0
+                          return bScore - aScore
+                        })
+
+                        const groupedMatches = (() => {
+                          const len = sortedMatches.length
+                          const tier1 = Math.ceil(len / 3)
+                          const tier2 = Math.ceil((2 * len) / 3)
+                          const acc: { exact: DocumentMatch[]; relevant: DocumentMatch[]; less: DocumentMatch[] } = {
+                            exact: [],
+                            relevant: [],
+                            less: [],
+                          }
+                          sortedMatches.forEach((match, index) => {
+                            if (index < tier1) {
+                              acc.exact.push(match)
+                            } else if (index < tier2) {
+                              acc.relevant.push(match)
+                            } else {
+                              acc.less.push(match)
+                            }
+                          })
+                          return acc
+                        })()
+
+                        const groupState = expandedSourceGroups[message.id] ?? { exact: true, relevant: false, less: false }
+                        const groupOrder: Array<{ key: 'exact' | 'relevant' | 'less'; label: string; description: string }> = [
+                          { key: 'exact', label: 'Exact Matches', description: 'High-confidence matches' },
+                          { key: 'relevant', label: 'Relevant', description: 'Likely helpful references' },
+                          { key: 'less', label: 'Less Relevant', description: 'Lower-confidence matches' },
+                        ]
 
                         return (
                           <div className="mt-4 pt-4 border-t border-border/30">
@@ -824,8 +920,36 @@ export default function DashboardPage() {
                               <BookOpen className="w-4 h-4 text-muted-foreground" />
                               <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Source Documents</span>
                             </div>
-                            <div className="space-y-2">
-                              {matchesToShow.map((match, index) => {
+                            <div className="space-y-3">
+                              {groupOrder.map(({ key, label, description }) => {
+                                const group = groupedMatches[key]
+                                if (!group.length) return null
+                                const isGroupOpen = groupState[key]
+
+                                return (
+                                  <div key={key} className="border border-border/60 rounded-lg bg-muted/20">
+                                    <button
+                                      type="button"
+                                      className="w-full flex items-center justify-between px-3 py-2 hover:bg-muted/40 transition-colors"
+                                      onClick={() => toggleSourceGroup(message.id, key)}
+                                    >
+                                      <div className="flex flex-col items-start">
+                                        <span className="text-xs font-semibold text-foreground">{label}</span>
+                                        <span className="text-[11px] text-muted-foreground">{description}</span>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-[11px] text-muted-foreground bg-background px-2 py-0.5 rounded-full border border-border">
+                                          {group.length} doc{group.length === 1 ? '' : 's'}
+                                        </span>
+                                        <ChevronDown
+                                          className={`w-4 h-4 text-muted-foreground transition-transform ${isGroupOpen ? 'rotate-180' : ''}`}
+                                        />
+                                      </div>
+                                    </button>
+
+                                    {isGroupOpen && (
+                                      <div className="px-3 pb-3 pt-1 space-y-2">
+                                        {group.map((match, index) => {
                                 const docKey = match.doc_id || match.s3_key || `${match.original_file_name || 'document'}-${index}`
                                 let docName = match.original_file_name
                                 if (!docName && match.s3_key) {
@@ -860,8 +984,8 @@ export default function DashboardPage() {
                                 // Get relevance pill
                                 const relevancePill = getRelevancePill(match.totalMatches || 0)
 
-                                return (
-                                  <div key={docKey} className="bg-muted/30 rounded-lg p-3 hover:bg-muted/50 transition-colors">
+                                          return (
+                                            <div key={docKey} className="bg-muted/30 rounded-lg p-3 hover:bg-muted/50 transition-colors">
                                     <div className="flex items-start justify-between gap-3">
                                       <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2 mb-2">
@@ -901,28 +1025,14 @@ export default function DashboardPage() {
                                         </div>
                                       )}
                                     </div>
+                                            </div>
+                                          )
+                                        })}
+                                      </div>
+                                    )}
                                   </div>
                                 )
                               })}
-
-                              {matches.length > 3 && (
-                                <button
-                                  onClick={() => toggleSourceExpansion(message.id)}
-                                  className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1 py-2 px-3 rounded-md hover:bg-muted/50"
-                                >
-                                  {isExpanded ? (
-                                    <>
-                                      <ChevronDown className="w-3 h-3 rotate-180" />
-                                      Show less
-                                    </>
-                                  ) : (
-                                    <>
-                                      <ChevronDown className="w-3 h-3" />
-                                      +{matches.length - 3} more document{matches.length - 3 === 1 ? '' : 's'}
-                                    </>
-                                  )}
-                                </button>
-                              )}
                             </div>
                           </div>
                         )
@@ -933,7 +1043,7 @@ export default function DashboardPage() {
               ))}
               
               {/* Processing status indicator */}
-              {(sendMessage.isPending || currentProcessingId) && (
+              {(sendMessage.isPending || currentJobId) && (
                 <div className="flex justify-start">
                   <div className="flex items-start space-x-4 max-w-[85%] min-w-0">
                     <div className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center flex-shrink-0 relative">
@@ -953,22 +1063,26 @@ export default function DashboardPage() {
                         {/* Message and percentage in one line */}
                         <div className="flex items-center gap-2 flex-1 min-w-0">
                           <span className="text-sm text-muted-foreground flex-1 min-w-0">
-                            {processingStatus?.data?.currentStep || 'Processing started'}
+                            {processingStatus?.data?.status === 'waiting' ? 'Waiting in queue...' :
+                             processingStatus?.data?.status === 'active' ? 'Processing...' :
+                             processingStatus?.data?.status === 'completed' ? 'Completed' :
+                             processingStatus?.data?.status === 'failed' ? 'Failed' :
+                             'Processing started'}
                           </span>
-                          {processingStatus?.data?.progressPercentage !== undefined && (
+                          {processingStatus?.data?.progress !== undefined && (
                             <span className="text-sm font-medium text-muted-foreground flex-shrink-0">
-                              {processingStatus.data.progressPercentage}%
+                              {processingStatus.data.progress}%
                             </span>
                           )}
                         </div>
                       </div>
                       
                       {/* Progress bar below */}
-                      {processingStatus?.data?.progressPercentage !== undefined && (
+                      {processingStatus?.data?.progress !== undefined && (
                         <div className="mt-2 w-full bg-muted/50 rounded-full h-1.5 overflow-hidden">
                           <div 
                             className="bg-primary/60 h-1.5 rounded-full transition-all duration-500 ease-out relative overflow-hidden"
-                            style={{ width: `${processingStatus.data.progressPercentage}%` }}
+                            style={{ width: `${processingStatus.data.progress}%` }}
                           >
                             {/* Shimmer effect */}
                             <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer"></div>
@@ -1051,7 +1165,7 @@ export default function DashboardPage() {
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
                     className="w-full h-14 px-6 pr-24 text-base rounded-xl"
-                    disabled={sendMessage.isPending || !!currentProcessingId}
+                    disabled={sendMessage.isPending || !!currentJobId}
                   />
                   <div className="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-2">
                     {/* Attach Documents Button - Only show in docs mode */}

@@ -36,6 +36,7 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [activeTab, setActiveTab] = useState<'completed' | 'processing'>('completed');
   const sessionsPerPage = 10;
 
   const { data: sessionsData, isLoading } = useChatSessions(currentPage, sessionsPerPage);
@@ -45,6 +46,10 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
 
   const sessions = sessionsData?.data || [];
   const pagination = sessionsData?.pagination;
+  const filteredSessions =
+    activeTab === 'completed'
+      ? sessions.filter((s) => (s.messageCount ?? 0) > 0)
+      : sessions.filter((s) => (s.messageCount ?? 0) === 0);
 
   // Reset to page 1 when a new session is created
   useEffect(() => {
@@ -143,6 +148,22 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
           <Plus className="w-4 h-4" />
           New Chat
         </Button>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {(['completed', 'processing'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`
+                text-xs font-medium px-3 py-2 rounded-md border transition-colors
+                ${activeTab === tab
+                  ? 'bg-primary text-primary-foreground border-primary/60'
+                  : 'bg-card text-muted-foreground border-border hover:text-foreground'}
+              `}
+            >
+              {tab === 'completed' ? 'Completed' : 'Processing'}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Chat History */}
@@ -151,15 +172,19 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
           <div className="p-4 text-center text-muted-foreground">
             Loading chats...
           </div>
-        ) : sessions.length === 0 ? (
+        ) : filteredSessions.length === 0 ? (
           <div className="p-4 text-center text-muted-foreground">
             <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-50" />
-            <p className="text-sm">No chats yet</p>
-            <p className="text-xs">Start a new conversation</p>
+            <p className="text-sm">
+              {activeTab === 'completed' ? 'No completed chats yet' : 'No chats currently processing'}
+            </p>
+            <p className="text-xs">
+              {activeTab === 'completed' ? 'Start a new conversation' : 'Send a message to start processing'}
+            </p>
           </div>
         ) : (
           <div className="p-2 space-y-1">
-            {sessions.map((session) => (
+            {filteredSessions.map((session) => (
               <div
                 key={session.id}
                 className={`group relative rounded-lg p-3 cursor-pointer transition-colors ${

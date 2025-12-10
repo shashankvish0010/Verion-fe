@@ -8,7 +8,7 @@ export const chatSessionKeys = {
   sessions: () => [...chatSessionKeys.all, 'sessions'] as const,
   session: (id: string) => [...chatSessionKeys.all, 'session', id] as const,
   messages: (id: string) => [...chatSessionKeys.all, 'messages', id] as const,
-  processingStatus: (processingId: string) => [...chatSessionKeys.all, 'processing', processingId] as const,
+  processingStatus: (jobId: string) => [...chatSessionKeys.all, 'job-status', jobId] as const,
 };
 
 // Hook to get all chat sessions with pagination
@@ -105,25 +105,25 @@ export const useArchiveSession = () => {
   });
 };
 
-// Hook to poll processing status
-export const useProcessingStatus = (processingId: string | null, enabled: boolean = true) => {
+// Hook to poll job status (queue-based API)
+export const useProcessingStatus = (jobId: string | null, enabled: boolean = true) => {
   return useQuery({
-    queryKey: chatSessionKeys.processingStatus(processingId || ''),
+    queryKey: chatSessionKeys.processingStatus(jobId || ''),
     queryFn: () => {
-      if (!processingId) {
-        throw new Error('Processing ID is required');
+      if (!jobId) {
+        throw new Error('Job ID is required');
       }
-      return chatSessionCalls.getProcessingStatus(processingId);
+      return chatSessionCalls.getProcessingStatus(jobId);
     },
-    enabled: enabled && !!processingId,
+    enabled: enabled && !!jobId,
     refetchInterval: (query) => {
       const data = query.state.data as ProcessingStatusResponse | undefined;
       // Stop polling if completed or failed
       if (data?.data?.status === 'completed' || data?.data?.status === 'failed') {
         return false;
       }
-      // Poll every 5 seconds for active processing
-      return 5000;
+      // Poll every 1 second (1000ms) for queue-based API
+      return 1000;
     },
     staleTime: 0, // Always consider data stale to ensure fresh polling
   });
@@ -201,55 +201,13 @@ export const useSendMessage = () => {
       }
     },
     onSuccess: (data, variables, context) => {
-      // If this is a new session, add optimistic message to the new session
-      if (!variables.sessionId && data.data.sessionId) {
-        const optimisticUserMessage = {
-          id: `temp-${Date.now()}`,
-          type: 'user' as const,
-          content: context?.message || variables.message,
-          createdAt: new Date().toISOString(),
-        };
-
-        queryClient.setQueryData(
-          chatSessionKeys.messages(data.data.sessionId),
-          (old: any) => {
-            if (!old?.data?.messages) {
-              return {
-                success: true,
-                data: {
-                  messages: [optimisticUserMessage],
-                  pagination: {
-                    total: 1,
-                    limit: 100,
-                    offset: 0,
-                    hasMore: false,
-                  },
-                },
-              };
-            }
-            // If messages already exist, add the user message
-            return {
-              ...old,
-              data: {
-                ...old.data,
-                messages: [...old.data.messages, optimisticUserMessage],
-                pagination: {
-                  ...old.data.pagination,
-                  total: old.data.pagination.total + 1,
-                },
-              },
-            };
-          }
-        );
-      }
-
+      // Queue-based API returns jobId instead of processingId
+      // The jobId will be used by the polling hook to track status
+      
       // If this is a new session, invalidate sessions list
       if (!variables.sessionId) {
         queryClient.invalidateQueries({ queryKey: chatSessionKeys.sessions() });
       }
-      
-      // Note: We no longer invalidate messages here because we're using async processing
-      // The messages will be updated when processing completes via the polling hook
     },
   });
 };

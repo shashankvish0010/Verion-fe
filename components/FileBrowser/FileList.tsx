@@ -588,29 +588,43 @@ const FileList: React.FC<FileListProps> = ({
         </div>
 
         {/* Skeleton Items */}
-        <div className="flex-1 overflow-auto px-6 py-4">
-          {[...Array(8)].map((_, index) => (
-            <div key={index} className="flex items-center py-3 border-b border-border animate-pulse">
-              <div className="w-4 h-4 mr-4 rounded bg-muted"></div>
-              <div className="w-5 h-5 mr-4 rounded bg-muted"></div>
-              <div className="flex-1 flex items-center gap-4 mr-6">
-                <div className="h-5 rounded bg-muted" style={{ width: `${40 + Math.random() * 40}%` }}></div>
-              </div>
-              <div className="w-24 text-right mr-6">
-                <div className="h-4 rounded bg-muted" style={{ width: `${60 + Math.random() * 30}%` }}></div>
-              </div>
-              <div className="w-36 text-right mr-6">
-                <div className="h-4 rounded bg-muted" style={{ width: `${70 + Math.random() * 20}%` }}></div>
-              </div>
-              <div className="w-24 text-right mr-6">
-                <div className="h-4 rounded bg-muted" style={{ width: `${50 + Math.random() * 40}%` }}></div>
-              </div>
-              <div className="w-20">
-                <div className="h-4 rounded bg-muted w-12"></div>
-              </div>
+        {(() => {
+          const widths = [
+            { name: 72, col1: 70, col2: 78, col3: 62 },
+            { name: 68, col1: 76, col2: 71, col3: 55 },
+            { name: 74, col1: 69, col2: 80, col3: 64 },
+            { name: 66, col1: 73, col2: 74, col3: 58 },
+            { name: 71, col1: 77, col2: 68, col3: 60 },
+            { name: 69, col1: 72, col2: 76, col3: 63 },
+            { name: 73, col1: 75, col2: 70, col3: 57 },
+            { name: 67, col1: 71, col2: 72, col3: 59 },
+          ]
+          return (
+            <div className="flex-1 overflow-auto px-6 py-4">
+              {[...Array(8)].map((_, index) => (
+                <div key={index} className="flex items-center py-3 border-b border-border animate-pulse">
+                  <div className="w-4 h-4 mr-4 rounded bg-muted"></div>
+                  <div className="w-5 h-5 mr-4 rounded bg-muted"></div>
+                  <div className="flex-1 flex items-center gap-4 mr-6">
+                    <div className="h-5 rounded bg-muted" style={{ width: `${widths[index % widths.length].name}%` }}></div>
+                  </div>
+                  <div className="w-24 text-right mr-6">
+                    <div className="h-4 rounded bg-muted" style={{ width: `${widths[index % widths.length].col1}%` }}></div>
+                  </div>
+                  <div className="w-36 text-right mr-6">
+                    <div className="h-4 rounded bg-muted" style={{ width: `${widths[index % widths.length].col2}%` }}></div>
+                  </div>
+                  <div className="w-24 text-right mr-6">
+                    <div className="h-4 rounded bg-muted" style={{ width: `${widths[index % widths.length].col3}%` }}></div>
+                  </div>
+                  <div className="w-20">
+                    <div className="h-4 rounded bg-muted w-12"></div>
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          )
+        })()}
       </div>
     );
   }
