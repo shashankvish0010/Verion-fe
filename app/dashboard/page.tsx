@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, Suspense } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useLogout } from '@/features/auth'
@@ -48,7 +48,7 @@ import { fileBrowserApi } from '@/features/file-browser/fileBrowserApi'
 import { FileItem } from '@/features/file-browser/types'
 import DocumentPreview from '@/components/DocumentPreview'
 
-export default function DashboardPage() {
+function DashboardPage() {
   const { logout } = useLogout()
   const [showChatHistory, setShowChatHistory] = useState(false)
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
@@ -1373,4 +1373,10 @@ export default function DashboardPage() {
   )
 }
 
-
+export default function DashboardPageWithSuspense() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading dashboard...</div>}>
+      <DashboardPage />
+    </Suspense>
+  )
+}
