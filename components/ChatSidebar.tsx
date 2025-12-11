@@ -148,17 +148,21 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
     }
   };
 
+  // Clear, locale-aware date/time display with ISO tooltip
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffInHours = (now.getTime() - date.getTime()) / (1000 * 60 * 60);
-    
-    if (diffInHours < 24) {
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } else if (diffInHours < 168) { // 7 days
-      return date.toLocaleDateString([], { weekday: 'short' });
-    } else {
-      return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const date = new Date(dateString)
+    if (Number.isNaN(date.getTime())) {
+      return { display: '', title: '' }
+    }
+    return {
+      display: date.toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      title: date.toISOString(),
     }
   };
 
@@ -267,12 +271,16 @@ export default function ChatSidebar({ currentSessionId, onSessionSelect, onNewCh
                         )}
                         <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                           <span>{session.messageCount} messages</span>
-                          {session.lastMessageAt && (
+                        {session.lastMessageAt && (() => {
+                          const dateInfo = formatDate(session.lastMessageAt)
+                          if (!dateInfo.display) return null
+                          return (
                             <>
                               <span>•</span>
-                              <span>{formatDate(session.lastMessageAt)}</span>
+                              <span title={dateInfo.title}>{dateInfo.display}</span>
                             </>
-                          )}
+                          )
+                        })()}
                         </div>
                       </div>
                       
