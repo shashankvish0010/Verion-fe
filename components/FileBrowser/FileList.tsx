@@ -12,7 +12,8 @@ import {
   MoreVertical,
   CheckSquare,
   Square,
-  Loader2
+  Loader2,
+  Eye,
 } from 'lucide-react';
 import { FileItem } from '@/features/file-browser/types';
 import { fileBrowserApi } from '@/features/file-browser/fileBrowserApi';
@@ -34,6 +35,7 @@ interface FileListProps {
   onMove: (item: FileItem) => void;
   onRename: (item: FileItem) => void;
   onDownload: (item: FileItem) => void;
+  onPreview: (item: FileItem) => void;
   onDragStart?: (item: FileItem) => void;
   onDragEnd?: () => void;
   onDrop?: (targetItem: FileItem, draggedItem?: FileItem) => void;
@@ -51,6 +53,7 @@ interface FileItemRowProps {
   onMove: (item: FileItem) => void;
   onRename: (item: FileItem) => void;
   onDownload: (item: FileItem) => void;
+  onPreview: (item: FileItem) => void;
   onDragStart?: (item: FileItem) => void;
   onDragEnd?: () => void;
   onDrop?: (targetItem: FileItem, draggedItem?: FileItem) => void;
@@ -68,6 +71,7 @@ const FileItemRow: React.FC<FileItemRowProps> = ({
   onMove,
   onRename,
   onDownload,
+  onPreview,
   onDragStart,
   onDragEnd,
   onDrop,
@@ -94,6 +98,9 @@ const FileItemRow: React.FC<FileItemRowProps> = ({
     setShowActions(false);
 
     switch (action) {
+      case 'preview':
+        onPreview(item);
+        break;
       case 'download':
         onDownload(item);
         break;
@@ -246,6 +253,13 @@ const FileItemRow: React.FC<FileItemRowProps> = ({
         {showActions && !item.isFolder && (
           <div className="flex items-center space-x-1">
             <button
+              onClick={(e) => handleAction('preview', e)}
+              className="p-1 text-muted-foreground hover:text-blue-600"
+              title="Preview"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+            <button
               onClick={(e) => handleAction('download', e)}
               className="p-1 text-muted-foreground hover:text-primary"
               title="Download"
@@ -295,6 +309,7 @@ interface FileItemCardProps {
   onMove: (item: FileItem) => void;
   onRename: (item: FileItem) => void;
   onDownload: (item: FileItem) => void;
+  onPreview: (item: FileItem) => void;
   onDragStart?: (item: FileItem) => void;
   onDragEnd?: () => void;
   onDrop?: (targetItem: FileItem, draggedItem?: FileItem) => void;
@@ -312,6 +327,7 @@ const FileItemCard: React.FC<FileItemCardProps> = ({
   onMove,
   onRename,
   onDownload,
+  onPreview,
   onDragStart,
   onDragEnd,
   onDrop,
@@ -320,9 +336,12 @@ const FileItemCard: React.FC<FileItemCardProps> = ({
   const [isDragOver, setIsDragOver] = useState(false);
   const isSelected = selectedItems.has(item.id);
 
-  const handleAction = (action: 'download' | 'move' | 'rename' | 'delete', e: React.MouseEvent) => {
+  const handleAction = (action: 'preview' | 'download' | 'move' | 'rename' | 'delete', e: React.MouseEvent) => {
     e.stopPropagation();
     switch (action) {
+      case 'preview':
+        onPreview(item);
+        break;
       case 'download':
         onDownload(item);
         break;
@@ -433,6 +452,13 @@ const FileItemCard: React.FC<FileItemCardProps> = ({
       {showActions && !item.isFolder && (
         <div className="absolute top-2 right-2 flex items-center space-x-1 bg-background rounded-md shadow-md p-1">
           <button
+            onClick={(e) => handleAction('preview', e)}
+            className="p-1 text-muted-foreground hover:text-blue-600"
+            title="Preview"
+          >
+            <Eye className="w-4 h-4" />
+          </button>
+          <button
             onClick={(e) => handleAction('download', e)}
             className="p-1 text-muted-foreground hover:text-primary"
             title="Download"
@@ -485,6 +511,7 @@ const FileList: React.FC<FileListProps> = ({
   onMove,
   onRename,
   onDownload,
+  onPreview,
   onDragStart,
   onDragEnd,
   onDrop,
@@ -658,6 +685,7 @@ const FileList: React.FC<FileListProps> = ({
               onMove={onMove}
               onRename={onRename}
               onDownload={onDownload}
+              onPreview={onPreview}
               onDragStart={handleDragStart}
               onDragEnd={handleDragEnd}
               onDrop={handleDrop}
@@ -764,6 +792,7 @@ const FileList: React.FC<FileListProps> = ({
                   onMove={onMove}
                   onRename={onRename}
                   onDownload={onDownload}
+                  onPreview={onPreview}
                   onDragStart={handleDragStart}
                   onDragEnd={handleDragEnd}
                   onDrop={handleDrop}

@@ -9,6 +9,7 @@ import FileBrowserTree from '@/components/FileBrowser/FileBrowserTree';
 import FileList from '@/components/FileBrowser/FileList';
 import SearchAndFilters from '@/components/FileBrowser/SearchAndFilters';
 import Pagination from '@/components/FileBrowser/Pagination';
+import DocumentPreview from '@/components/DocumentPreview';
 import { 
   Upload, 
   Download, 
@@ -29,6 +30,17 @@ export default function FilesPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [deletingFiles, setDeletingFiles] = useState<Set<string>>(new Set());
   const [movingFiles, setMovingFiles] = useState<Set<string>>(new Set());
+  const [previewState, setPreviewState] = useState<{
+    open: boolean;
+    s3Key: string | null;
+    s3Url: string | null;
+    fileName: string | null;
+  }>({
+    open: false,
+    s3Key: null,
+    s3Url: null,
+    fileName: null,
+  });
   
   // Call all hooks at the top level, before any conditional returns
   const { isAuthenticated, isLoading: authLoading } = useIsAuthenticated();
@@ -68,28 +80,35 @@ export default function FilesPage() {
     uploadFile,
   } = useFileBrowser();
 
+  const openPreview = useCallback((item: FileItem) => {
+    setPreviewState({
+      open: true,
+      s3Key: item.objectKey,
+      s3Url: item.downloadUrl ?? null,
+      fileName: item.name,
+    });
+  }, []);
+
   // All callbacks must be defined before any conditional returns
-  const handleItemClick = useCallback((item: any) => {
+  const handleItemClick = useCallback((item: FileItem) => {
     if (item.isFolder) {
       navigateToFolder(item.folderPath);
     } else {
-      // Handle file click (preview, etc.)
-      console.log('File clicked:', item);
+      openPreview(item);
     }
-  }, [navigateToFolder]);
+  }, [navigateToFolder, openPreview]);
 
   const handleItemSelect = useCallback((item: any, selected: boolean) => {
     selectFile(item.id, selected);
   }, [selectFile]);
 
-  const handleItemDoubleClick = useCallback((item: any) => {
+  const handleItemDoubleClick = useCallback((item: FileItem) => {
     if (item.isFolder) {
       navigateToFolder(item.folderPath);
     } else {
-      // Handle file double-click (open, download, etc.)
-      console.log('File double-clicked:', item);
+      openPreview(item);
     }
-  }, [navigateToFolder]);
+  }, [navigateToFolder, openPreview]);
 
   const handleBulkDelete = useCallback(() => {
     if (selectedFilesInfo.count > 0) {
@@ -462,6 +481,7 @@ export default function FilesPage() {
             sortBy={state.sortBy}
             sortOrder={state.sortOrder}
             onSort={setSortBy}
+            onPreview={openPreview}
             onDelete={async (item) => {
               const key = item.isFolder ? (item.folderPath || item.objectKey) : item.objectKey;
               const normalizedKey = item.isFolder && !key.endsWith('/') ? key + '/' : key;
@@ -521,6 +541,15 @@ export default function FilesPage() {
           />
         </div>
       </div>
+
+      {/* Document Preview Modal */}
+      <DocumentPreview
+        open={previewState.open}
+        onOpenChange={(open) => setPreviewState((prev) => ({ ...prev, open }))}
+        s3Key={previewState.s3Key ?? undefined}
+        s3Url={previewState.s3Url ?? undefined}
+        fileName={previewState.fileName ?? undefined}
+      />
     </div>
   );
 }

@@ -142,6 +142,7 @@ export interface FileListProps {
   sortBy: 'name' | 'size' | 'date' | 'type';
   sortOrder: 'asc' | 'desc';
   onSort: (field: 'name' | 'size' | 'date' | 'type', order: 'asc' | 'desc') => void;
+  onPreview?: (item: FileItem) => void;
 }
 
 export interface FileBrowserTreeProps {
