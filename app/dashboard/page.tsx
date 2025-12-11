@@ -149,26 +149,6 @@ function DashboardPage() {
     return { Icon: FaFileAlt, color: 'text-gray-600' }
   }
   
-  // Helper function to get relevance pill based on chunk count
-  const getRelevancePill = (chunkCount: number) => {
-    if (chunkCount >= 5) {
-      return {
-        label: 'Highly Relevant',
-        className: 'bg-green-500/10 text-green-600 border-green-500/20'
-      }
-    } else if (chunkCount >= 2) {
-      return {
-        label: 'Relevant',
-        className: 'bg-blue-500/10 text-blue-600 border-blue-500/20'
-      }
-    } else {
-      return {
-        label: 'Less Relevant',
-        className: 'bg-amber-500/10 text-amber-600 border-amber-500/20'
-      }
-    }
-  }
-  
   // Helper function to render markdown-like formatting (mainly for **bold**)
   const renderMarkdown = (text: string) => {
     // Simple regex to convert **text** to <strong>text</strong>
@@ -877,35 +857,22 @@ function DashboardPage() {
                           return null
                         }
 
-                        const sortedMatches = [...matches].sort((a, b) => {
-                          const aCount = a.totalMatches ?? 0
-                          const bCount = b.totalMatches ?? 0
-                          if (bCount !== aCount) return bCount - aCount
-                          const aScore = typeof a.bestScore === 'number' ? a.bestScore : 0
-                          const bScore = typeof b.bestScore === 'number' ? b.bestScore : 0
-                          return bScore - aScore
-                        })
-
-                        const groupedMatches = (() => {
-                          const len = sortedMatches.length
-                          const tier1 = Math.ceil(len / 3)
-                          const tier2 = Math.ceil((2 * len) / 3)
-                          const acc: { exact: DocumentMatch[]; relevant: DocumentMatch[]; less: DocumentMatch[] } = {
-                            exact: [],
-                            relevant: [],
-                            less: [],
+                        // Group by absolute chunk counts (not relative position)
+                        const groupedMatches = matches.reduce((acc, match) => {
+                          const chunkCount = match.totalMatches ?? 0
+                          if (chunkCount >= 5) {
+                            acc.exact.push(match)
+                          } else if (chunkCount >= 2) {
+                            acc.relevant.push(match)
+                          } else {
+                            acc.less.push(match)
                           }
-                          sortedMatches.forEach((match, index) => {
-                            if (index < tier1) {
-                              acc.exact.push(match)
-                            } else if (index < tier2) {
-                              acc.relevant.push(match)
-                            } else {
-                              acc.less.push(match)
-                            }
-                          })
                           return acc
-                        })()
+                        }, {
+                          exact: [] as DocumentMatch[],
+                          relevant: [] as DocumentMatch[],
+                          less: [] as DocumentMatch[],
+                        })
 
                         const groupState = expandedSourceGroups[message.id] ?? { exact: true, relevant: false, less: false }
                         const groupOrder: Array<{ key: 'exact' | 'relevant' | 'less'; label: string; description: string }> = [
@@ -981,9 +948,6 @@ function DashboardPage() {
                                 // Get file type icon and color
                                 const { Icon: FileIcon, color: iconColor } = getFileTypeIcon(docName)
                                 
-                                // Get relevance pill
-                                const relevancePill = getRelevancePill(match.totalMatches || 0)
-
                                           return (
                                             <div key={docKey} className="bg-muted/30 rounded-lg p-3 hover:bg-muted/50 transition-colors">
                                     <div className="flex items-start justify-between gap-3">
@@ -992,10 +956,6 @@ function DashboardPage() {
                                           <FileIcon className={`w-4 h-4 ${iconColor} flex-shrink-0`} />
                                           <span className="text-xs font-medium text-foreground truncate" title={docName}>
                                             {docName}
-                                          </span>
-                                          {/* Relevance Pill */}
-                                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${relevancePill.className} flex-shrink-0`}>
-                                            {relevancePill.label}
                                           </span>
                                         </div>
                                         {pageLabel && (
