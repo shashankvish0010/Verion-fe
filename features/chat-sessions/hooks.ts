@@ -23,6 +23,48 @@ export const useChatSessions = (page: number = 1, limit: number = 10) => {
   });
 };
 
+// Local storage helpers for pending messages (survive refresh)
+const PENDING_STORAGE_KEY = 'chatSessionPendingMessages';
+
+const getPendingMessagesFromStorage = (): Record<string, any[]> => {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(PENDING_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return typeof parsed === 'object' && parsed !== null ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const setPendingMessagesToStorage = (data: Record<string, any[]>) => {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+const addPendingMessageToStorage = (sessionId: string, message: any) => {
+  if (!sessionId) return;
+  const existing = getPendingMessagesFromStorage();
+  const list = existing[sessionId] ?? [];
+  setPendingMessagesToStorage({
+    ...existing,
+    [sessionId]: [...list, message],
+  });
+};
+
+const clearPendingMessagesForSession = (sessionId: string) => {
+  if (!sessionId) return;
+  const existing = getPendingMessagesFromStorage();
+  if (!existing[sessionId]) return;
+  delete existing[sessionId];
+  setPendingMessagesToStorage(existing);
+};
+
 // Hook to get messages for a specific session
 export const useSessionMessages = (sessionId: string, options?: { enabled?: boolean }) => {
   const queryClient = useQueryClient();
@@ -30,21 +72,59 @@ export const useSessionMessages = (sessionId: string, options?: { enabled?: bool
   const mergeWithPendingMessages = (incoming: any) => {
     if (!sessionId) return incoming;
 
-    // Keep any optimistic user messages (temp-ids) visible while the job is processing.
+    // Get pending messages from both cache (current session) and localStorage (survives refresh)
     const cached = queryClient.getQueryData(chatSessionKeys.messages(sessionId)) as any;
-    const pendingMessages = cached?.data?.messages?.filter((m: any) => m?.id?.startsWith('temp-')) ?? [];
+    const cachedPending = cached?.data?.messages?.filter((m: any) => m?.id?.startsWith('temp-')) ?? [];
+    const storedPending = getPendingMessagesFromStorage()?.[sessionId] ?? [];
+    
+    // Combine and deduplicate by message ID
+    const allPending = [...cachedPending, ...storedPending];
+    const pendingMap = new Map<string, any>();
+    allPending.forEach((msg: any) => {
+      if (msg?.id && msg.id.startsWith('temp-')) {
+        pendingMap.set(msg.id, msg);
+      }
+    });
+    const pendingMessages = Array.from(pendingMap.values());
+    
     if (!pendingMessages.length) return incoming;
 
     const serverMessages = incoming?.data?.messages ?? [];
     const hasAssistantMessage = serverMessages.some((m: any) => m?.type === 'assistant');
 
     // Once an assistant message arrives, prefer the server truth and drop optimistic copies.
-    if (hasAssistantMessage) return incoming;
+    if (hasAssistantMessage) {
+      clearPendingMessagesForSession(sessionId);
+      return incoming;
+    }
+
+    // Check if any server user messages match our pending messages by content
+    // If a server message matches a pending one, the real message has arrived - remove the optimistic copy
+    const serverUserMessages = serverMessages.filter((m: any) => m?.type === 'user');
+    const serverContents = new Set(serverUserMessages.map((m: any) => m?.content).filter(Boolean));
+    
+    const pendingToKeep = pendingMessages.filter((pending: any) => {
+      // Keep pending message if no server message matches its content
+      return !serverContents.has(pending.content);
+    });
+    
+    // Update storage if we removed any pending messages
+    if (pendingToKeep.length !== pendingMessages.length) {
+      if (pendingToKeep.length === 0) {
+        clearPendingMessagesForSession(sessionId);
+      } else {
+        const existing = getPendingMessagesFromStorage();
+        setPendingMessagesToStorage({
+          ...existing,
+          [sessionId]: pendingToKeep,
+        });
+      }
+    }
 
     const existingIds = new Set(serverMessages.map((m: any) => m?.id));
     const mergedMessages = [
       ...serverMessages,
-      ...pendingMessages.filter((m: any) => m?.id && !existingIds.has(m.id)),
+      ...pendingToKeep.filter((m: any) => m?.id && !existingIds.has(m.id)),
     ].sort((a: any, b: any) => {
       const toTime = (msg: any) => {
         const value = msg?.createdAt || msg?.timestamp;
@@ -197,6 +277,9 @@ export const useSendMessage = () => {
           createdAt: new Date().toISOString(),
         };
 
+        // Persist optimistic message to localStorage so it survives page refresh
+        addPendingMessageToStorage(sessionId, optimisticUserMessage);
+
         queryClient.setQueryData(
           chatSessionKeys.messages(sessionId),
           (old: any) => {
@@ -234,11 +317,15 @@ export const useSendMessage = () => {
     },
     onError: (err, variables, context) => {
       // Rollback optimistic update on error
-      if (context?.sessionId && context.previousMessages) {
-        queryClient.setQueryData(
-          chatSessionKeys.messages(context.sessionId),
-          context.previousMessages
-        );
+      if (context?.sessionId) {
+        // Clear pending messages from localStorage on error
+        clearPendingMessagesForSession(context.sessionId);
+        if (context.previousMessages) {
+          queryClient.setQueryData(
+            chatSessionKeys.messages(context.sessionId),
+            context.previousMessages
+          );
+        }
       }
     },
     onSuccess: async (data, variables, context) => {
