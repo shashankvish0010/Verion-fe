@@ -51,6 +51,7 @@ import DocumentPreview from '@/components/DocumentPreview'
 function DashboardPage() {
   const { logout } = useLogout()
   const [showChatHistory, setShowChatHistory] = useState(false)
+  // Initialize sessionId as null to avoid hydration mismatch (will be set in useEffect)
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<FileItem[]>([])
@@ -75,24 +76,47 @@ function DashboardPage() {
   }>({
     open: false,
   })
-  const [currentJobId, setCurrentJobId] = useState<string | null>(null)
+  // Track jobIds per session to support multiple concurrent sessions
+  // Format: { [sessionId]: jobId }
+  const [sessionJobIds, setSessionJobIds] = useState<Record<string, string>>({})
   const hasHydratedRef = useRef(false)
+  
+  // Get current session's jobId
+  const currentJobId = currentSessionId ? sessionJobIds[currentSessionId as string] || null : null
   
   const { state, toggleFolder, treeData, isLoading: treeLoading } = useFileBrowser()
 
-  // Hydrate session/job from URL or localStorage
+  // Hydrate session/job from URL or localStorage (runs only on client to avoid hydration mismatch)
   useEffect(() => {
     if (hasHydratedRef.current) return
+    if (typeof window === 'undefined') return // Only run on client
+    
     const paramsSessionId = searchParams.get('sessionId')
+    const storedSessionId = localStorage.getItem('sessionId')
     const paramsJobId = searchParams.get('jobId')
-    const storedSessionId = typeof window !== 'undefined' ? localStorage.getItem('sessionId') : null
-    const storedJobId = typeof window !== 'undefined' ? localStorage.getItem('jobId') : null
+    
+    // Restore all session jobIds from localStorage
+    const storedSessionJobIds = localStorage.getItem('sessionJobIds')
+    if (storedSessionJobIds) {
+      try {
+        const parsed = JSON.parse(storedSessionJobIds)
+        setSessionJobIds(parsed)
+      } catch (e) {
+        console.error('Failed to parse sessionJobIds from localStorage', e)
+      }
+    }
 
+    // Set sessionId from URL or localStorage
     if (paramsSessionId || storedSessionId) {
       setCurrentSessionId(paramsSessionId || storedSessionId)
     }
-    if (paramsJobId || storedJobId) {
-      setCurrentJobId(paramsJobId || storedJobId)
+    
+    // If URL has a jobId, associate it with the current session
+    if (paramsJobId && (paramsSessionId || storedSessionId)) {
+      const sessionId = paramsSessionId || storedSessionId
+      if (sessionId) {
+        setSessionJobIds(prev => ({ ...prev, [sessionId as string]: paramsJobId }))
+      }
     }
 
     hasHydratedRef.current = true
@@ -115,21 +139,21 @@ function DashboardPage() {
       }
     }
 
+    // Persist current session's jobId to URL
     if (currentJobId) {
       sp.set('jobId', currentJobId)
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('jobId', currentJobId)
-      }
     } else {
       sp.delete('jobId')
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('jobId')
-      }
+    }
+    
+    // Persist all session jobIds to localStorage
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('sessionJobIds', JSON.stringify(sessionJobIds))
     }
 
     const query = sp.toString()
     router.replace(`${pathname}${query ? `?${query}` : ''}`, { scroll: false })
-  }, [currentSessionId, currentJobId, pathname, router, searchParams])
+  }, [currentSessionId, sessionJobIds, pathname, router, searchParams])
   
   // Helper function to get file type icon and color
   const getFileTypeIcon = (fileName: string): { Icon: React.ComponentType<{ className?: string }>, color: string } => {
@@ -441,23 +465,36 @@ function DashboardPage() {
       // Job completed, refresh messages to get the new assistant response
       if (currentSessionId) {
         refetchMessages()
+        // Clear job ID for this specific session
+        setSessionJobIds(prev => {
+          const updated = { ...prev }
+          delete updated[currentSessionId as string]
+          return updated
+        })
       }
-      // Clear job ID
-      setCurrentJobId(null)
     } else if (processingStatus?.data?.status === 'failed') {
-      // Job failed, show error and clear job ID
+      // Job failed, show error and clear job ID for this specific session
       console.error('Job failed:', processingStatus.data.error)
-      setCurrentJobId(null)
+      if (currentSessionId) {
+        setSessionJobIds(prev => {
+          const updated = { ...prev }
+          delete updated[currentSessionId as string]
+          return updated
+        })
+      }
     }
   }, [processingStatus?.data?.status, currentSessionId, refetchMessages])
 
-  // Stop polling when session changes or is deleted
+  // Stop polling when session changes or is deleted (but only if job is completed/failed)
   useEffect(() => {
-    // Clear job ID when session changes or is deleted
-    if (!currentSessionId) {
-      setCurrentJobId(null)
+    // Only clear job ID when session changes if the job is already completed/failed
+    // Don't clear it if the job is still processing - we want to continue polling
+    if (!currentSessionId && currentJobId) {
+      // Check if job is still active before clearing
+      // We'll let the job completion handler clear it instead
+      // This prevents losing polling state when sessionId temporarily becomes null
     }
-  }, [currentSessionId])
+  }, [currentSessionId, currentJobId])
   
   const handleFolderClick = (path: string) => {
     window.location.href = `/files?path=${path}`
@@ -501,8 +538,10 @@ function DashboardPage() {
       })
       
       // Start tracking job status (queue-based API returns jobId)
-      if (response.data.jobId) {
-        setCurrentJobId(response.data.jobId)
+      // Store jobId per session to support multiple concurrent sessions
+      if (response.data.jobId && sessionId) {
+        const sessionIdKey: string = sessionId
+        setSessionJobIds(prev => ({ ...prev, [sessionIdKey]: response.data.jobId }))
       }
     } catch (error) {
       console.error('Failed to send message:', error)
@@ -524,15 +563,15 @@ function DashboardPage() {
   const handleSessionSelect = (sessionId: string | null) => {
     setCurrentSessionId(sessionId)
     setShowChatHistory(false)
-    // Stop polling for previous session's job
-    setCurrentJobId(null)
+    // JobId for the selected session will be automatically restored via currentJobId computed value
+    // No need to clear - we track jobIds per session now
   }
 
   const handleNewChat = () => {
     setCurrentSessionId(null)
     setAttachedFiles([])
     setHasAutoClosedSidebar(false) // Reset auto-close flag when starting new chat
-    setCurrentJobId(null) // Clear any ongoing job
+    // Don't clear sessionJobIds - they're tracked per session
   }
 
   const handleFileAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {

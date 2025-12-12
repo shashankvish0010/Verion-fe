@@ -29,11 +29,11 @@ export const useSessionMessages = (sessionId: string) => {
     queryKey: chatSessionKeys.messages(sessionId),
     queryFn: () => chatSessionCalls.getSessionMessages(sessionId),
     enabled: !!sessionId,
-    staleTime: 30 * 1000, // 30 seconds
+    staleTime: 0, // Always refetch on mount to ensure fresh data after refresh
     gcTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: false, // ✅ Disable refetch on window focus
     refetchOnReconnect: false, // ✅ Disable refetch on reconnect
-    refetchOnMount: false, // ✅ Only refetch if data is stale
+    refetchOnMount: true, // ✅ Always refetch on mount to ensure messages are loaded after refresh
   });
 };
 
@@ -200,9 +200,16 @@ export const useSendMessage = () => {
         );
       }
     },
-    onSuccess: (data, variables, context) => {
+    onSuccess: async (data, variables, context) => {
       // Queue-based API returns jobId instead of processingId
       // The jobId will be used by the polling hook to track status
+      
+      // Refetch messages to get the real message from backend (replaces optimistic update)
+      // This ensures the message persists even after page refresh
+      if (context?.sessionId) {
+        // Invalidate and refetch messages to get the real message from backend
+        await queryClient.invalidateQueries({ queryKey: chatSessionKeys.messages(context.sessionId) });
+      }
       
       // If this is a new session, invalidate sessions list
       if (!variables.sessionId) {
