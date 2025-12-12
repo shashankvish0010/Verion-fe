@@ -24,11 +24,52 @@ export const useChatSessions = (page: number = 1, limit: number = 10) => {
 };
 
 // Hook to get messages for a specific session
-export const useSessionMessages = (sessionId: string) => {
+export const useSessionMessages = (sessionId: string, options?: { enabled?: boolean }) => {
+  const queryClient = useQueryClient();
+
+  const mergeWithPendingMessages = (incoming: any) => {
+    if (!sessionId) return incoming;
+
+    // Keep any optimistic user messages (temp-ids) visible while the job is processing.
+    const cached = queryClient.getQueryData(chatSessionKeys.messages(sessionId)) as any;
+    const pendingMessages = cached?.data?.messages?.filter((m: any) => m?.id?.startsWith('temp-')) ?? [];
+    if (!pendingMessages.length) return incoming;
+
+    const serverMessages = incoming?.data?.messages ?? [];
+    const hasAssistantMessage = serverMessages.some((m: any) => m?.type === 'assistant');
+
+    // Once an assistant message arrives, prefer the server truth and drop optimistic copies.
+    if (hasAssistantMessage) return incoming;
+
+    const existingIds = new Set(serverMessages.map((m: any) => m?.id));
+    const mergedMessages = [
+      ...serverMessages,
+      ...pendingMessages.filter((m: any) => m?.id && !existingIds.has(m.id)),
+    ].sort((a: any, b: any) => {
+      const toTime = (msg: any) => {
+        const value = msg?.createdAt || msg?.timestamp;
+        const time = value ? new Date(value).getTime() : 0;
+        return Number.isFinite(time) ? time : 0;
+      };
+      return toTime(a) - toTime(b);
+    });
+
+    return {
+      ...incoming,
+      data: {
+        ...incoming?.data,
+        messages: mergedMessages,
+      },
+    };
+  };
+
   return useQuery({
     queryKey: chatSessionKeys.messages(sessionId),
-    queryFn: () => chatSessionCalls.getSessionMessages(sessionId),
-    enabled: !!sessionId,
+    queryFn: async () => {
+      const result = await chatSessionCalls.getSessionMessages(sessionId);
+      return mergeWithPendingMessages(result);
+    },
+    enabled: options?.enabled ?? !!sessionId,
     staleTime: 0, // Always refetch on mount to ensure fresh data after refresh
     gcTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: false, // ✅ Disable refetch on window focus
