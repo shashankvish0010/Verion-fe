@@ -155,7 +155,7 @@ export default function ChatMessages({
           key={message.id}
           className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
         >
-          <div className={`flex items-start space-x-4 max-w-[85%] ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
+          <div className={`flex items-start space-x-4 max-w-full sm:max-w-[90%] md:max-w-[75%] lg:max-w-[65%] xl:max-w-[60%] min-w-0 ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
             <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
               message.type === 'user' 
                 ? 'bg-primary' 
@@ -167,12 +167,12 @@ export default function ChatMessages({
                 <Bot className="h-4 w-4 text-secondary-foreground" />
               )}
             </div>
-            <div className={`rounded-xl px-4 py-3 shadow-sm ${
+            <div className={`rounded-xl px-4 py-3 shadow-sm break-words ${
               message.type === 'user'
                 ? 'bg-primary text-primary-foreground'
                 : 'bg-card text-foreground border border-border'
             }`}>
-              <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+              <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{message.content}</p>
               
               {/* Active Documents Indicator */}
               {message.activeDocuments && message.activeDocuments.length > 0 && (

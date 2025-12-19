@@ -83,10 +83,44 @@ export interface SendMessageJobResponse {
   };
 }
 
+/**
+ * Master analysis summary for progress updates
+ */
+export interface MasterAnalysisSummary {
+  confidence: number;
+  completeness: boolean;
+  gaps?: string[];
+  issues?: string[];
+  needsMoreData?: boolean;
+  reasoning?: string;
+}
+
+/**
+ * Progress metadata for additional context
+ */
+export interface ProgressMetadata {
+  documentsRetrieved?: number;
+  chunksProcessed?: number;
+  totalChunks?: number;
+  iteration?: number;
+  masterAnalysis?: MasterAnalysisSummary;
+}
+
+/**
+ * Chain of thoughts progress structure
+ */
+export interface ChainOfThoughtProgress {
+  percentage: number;
+  step: string;
+  message: string;
+  details?: string;
+  metadata?: ProgressMetadata;
+}
+
 export interface JobStatusData {
   id: string;
   status: 'waiting' | 'active' | 'completed' | 'failed';
-  progress: number;
+  progress?: number | ChainOfThoughtProgress; // Support both legacy (number) and new (object) formats
   createdAt: string;
   processedAt?: string | null;
   finishedAt?: string | null;

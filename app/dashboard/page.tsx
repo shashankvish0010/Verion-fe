@@ -47,6 +47,7 @@ import { useFileBrowser } from '@/features/file-browser/fileBrowserHooks'
 import { fileBrowserApi } from '@/features/file-browser/fileBrowserApi'
 import { FileItem } from '@/features/file-browser/types'
 import DocumentPreview from '@/components/DocumentPreview'
+import { ChainOfThought } from '@/components/ChainOfThought'
 
 function DashboardPage() {
   const { logout } = useLogout()
@@ -868,7 +869,7 @@ function DashboardPage() {
                   key={message.id}
                   className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
-                  <div className={`flex items-start space-x-4 max-w-[85%] min-w-0 ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                  <div className={`flex items-start space-x-4 max-w-full sm:max-w-[90%] md:max-w-[75%] lg:max-w-[65%] xl:max-w-[60%] min-w-0 ${message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
                     <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
                       message.type === 'user' 
                         ? 'bg-primary' 
@@ -880,7 +881,7 @@ function DashboardPage() {
                         <span className="text-sm font-semibold text-secondary-foreground">K</span>
                       )}
                     </div>
-                    <div className={`rounded-lg px-4 py-3 min-w-0 ${
+                    <div className={`rounded-lg px-4 py-3 min-w-0 break-words ${
                       message.type === 'user'
                         ? 'bg-primary/10 text-foreground'
                         : 'bg-card text-foreground border border-border'
@@ -1041,53 +1042,21 @@ function DashboardPage() {
                 </div>
               ))}
               
-              {/* Processing status indicator */}
+              {/* Processing status indicator with Chain of Thoughts - ChatGPT Thinking Mode Style */}
               {(sendMessage.isPending || currentJobId) && (
-                <div className="flex justify-start">
-                  <div className="flex items-start space-x-4 max-w-[85%] min-w-0">
-                    <div className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center flex-shrink-0 relative">
+                <div className="flex justify-start w-full">
+                  <div className="flex items-start gap-3 w-full max-w-full sm:max-w-[90%] md:max-w-[75%] lg:max-w-[65%] xl:max-w-[60%] min-w-0">
+                    <div className="flex-shrink-0 w-8 h-8 bg-secondary rounded-full flex items-center justify-center relative mt-0.5">
                       <span className="text-sm font-semibold text-secondary-foreground">K</span>
                       {/* Pulsing ring animation */}
                       <div className="absolute inset-0 rounded-full bg-primary/20 animate-ping"></div>
                     </div>
-                    <div className="bg-card rounded-lg px-4 py-3 border border-border shadow-sm min-w-0 flex-1">
-                      <div className="flex items-center gap-3">
-                        {/* Animated dots */}
-                        <div className="flex space-x-1 flex-shrink-0">
-                          <div className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0s' }}></div>
-                          <div className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.15s' }}></div>
-                          <div className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.3s' }}></div>
-                        </div>
-                        
-                        {/* Message and percentage in one line */}
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <span className="text-sm text-muted-foreground flex-1 min-w-0">
-                            {processingStatus?.data?.status === 'waiting' ? 'Waiting in queue...' :
-                             processingStatus?.data?.status === 'active' ? 'Processing...' :
-                             processingStatus?.data?.status === 'completed' ? 'Completed' :
-                             processingStatus?.data?.status === 'failed' ? 'Failed' :
-                             'Processing started'}
-                          </span>
-                          {processingStatus?.data?.progress !== undefined && (
-                            <span className="text-sm font-medium text-muted-foreground flex-shrink-0">
-                              {processingStatus.data.progress}%
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      
-                      {/* Progress bar below */}
-                      {processingStatus?.data?.progress !== undefined && (
-                        <div className="mt-2 w-full bg-muted/50 rounded-full h-1.5 overflow-hidden">
-                          <div 
-                            className="bg-primary/60 h-1.5 rounded-full transition-all duration-500 ease-out relative overflow-hidden"
-                            style={{ width: `${processingStatus.data.progress}%` }}
-                          >
-                            {/* Shimmer effect */}
-                            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer"></div>
-                          </div>
-                        </div>
-                      )}
+                    <div className="flex-1 min-w-0">
+                      {/* Chain of Thoughts component - Direct in chat flow, aligned with avatar */}
+                      <ChainOfThought
+                        progress={processingStatus?.data?.progress}
+                        status={processingStatus?.data?.status}
+                      />
                     </div>
                   </div>
                 </div>
@@ -1097,7 +1066,7 @@ function DashboardPage() {
             {/* Attached Documents Display - ChatGPT Style */}
             {attachedDocuments.length > 0 && (
               <div className="border-t border-border bg-muted/30 px-4 py-3">
-                <div className="max-w-4xl mx-auto">
+                <div className="max-w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
                   <div className="flex items-start gap-3">
                     <div className="flex gap-2 flex-wrap">
                       {attachedDocuments.map((doc: any) => (
@@ -1156,7 +1125,7 @@ function DashboardPage() {
 
             {/* Input Form - Fixed at Bottom */}
             <div className="border-t border-border bg-background p-4">
-              <form onSubmit={handleSubmit} className="max-w-4xl mx-auto">
+              <form onSubmit={handleSubmit} className="max-w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
                 <div className="relative">
                   <Input
                     type="text"
@@ -1213,7 +1182,7 @@ function DashboardPage() {
         ) : (
           // Welcome View - Only shown when no messages
           <div className="flex-1 flex flex-col items-center justify-center p-8 overflow-hidden">
-            <div className="w-full max-w-4xl">
+            <div className="w-full max-w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl px-4">
               {/* Welcome Message */}
               <div className="text-center mb-8">
                 <h1 className="text-4xl font-semibold text-foreground mb-4">
