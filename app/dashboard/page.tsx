@@ -462,16 +462,17 @@ function DashboardPage() {
 
   // Handle job completion (queue-based API)
   useEffect(() => {
-    if (processingStatus?.data?.status === 'completed' && processingStatus.data.result?.response) {
+    if (processingStatus?.data?.status === 'completed') {
       // Job completed, refresh messages to get the new assistant response
       if (currentSessionId) {
-        refetchMessages()
-        // Clear job ID for this specific session
+        // Clear job ID immediately to hide progress indicator
         setSessionJobIds(prev => {
           const updated = { ...prev }
           delete updated[currentSessionId as string]
           return updated
         })
+        // Then refresh messages to show the response
+        refetchMessages()
       }
     } else if (processingStatus?.data?.status === 'failed') {
       // Job failed, show error and clear job ID for this specific session
@@ -513,9 +514,8 @@ function DashboardPage() {
     e.preventDefault()
     if (!prompt.trim()) return
     
-    // Clear the input immediately for better UX
+    // Store message before clearing input
     const messageToSend = prompt
-    setPrompt('')
     
     let wasNewSession = false
     let sessionId = currentSessionId
@@ -530,7 +530,15 @@ function DashboardPage() {
         sessionId = newSession.data.id
         setCurrentSessionId(sessionId)
         wasNewSession = true
+        
+        // Wait a moment for React Query to initialize the messages query for the new session
+        // This ensures the optimistic update will work properly
+        await new Promise(resolve => setTimeout(resolve, 50))
       }
+      
+      // Clear the input AFTER session is created so user sees their message immediately
+      // The optimistic update in the mutation will add it to the messages list
+      setPrompt('')
       
       const response = await sendMessage.mutateAsync({ 
         message: messageToSend,
@@ -1043,7 +1051,7 @@ function DashboardPage() {
               ))}
               
               {/* Processing status indicator with Chain of Thoughts - ChatGPT Thinking Mode Style */}
-              {(sendMessage.isPending || currentJobId) && (
+              {(sendMessage.isPending || (currentJobId && processingStatus?.data?.status !== 'completed' && processingStatus?.data?.status !== 'failed')) && (
                 <div className="flex justify-start w-full">
                   <div className="flex items-start gap-3 w-full max-w-full sm:max-w-[90%] md:max-w-[75%] lg:max-w-[65%] xl:max-w-[60%] min-w-0">
                     <div className="flex-shrink-0 w-8 h-8 bg-secondary rounded-full flex items-center justify-center relative mt-0.5">

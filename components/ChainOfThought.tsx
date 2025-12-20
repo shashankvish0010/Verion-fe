@@ -230,15 +230,13 @@ ChainOfThought.displayName = 'ChainOfThought';
 
 /**
  * Master Analysis Display Component
- * Uses color intensity to make it stand out while blending with the flow
+ * Shows only the thought process (reasoning) without box, issues, or gaps
  */
 const MasterAnalysisDisplay: React.FC<{
   analysis: MasterAnalysisSummary;
   iteration?: number;
   compact?: boolean;
 }> = React.memo(({ analysis, iteration, compact = false }) => {
-  const [expanded, setExpanded] = useState(!compact);
-
   // Debug log to verify analysis is received
   useEffect(() => {
     if (process.env.NODE_ENV === 'development') {
@@ -252,58 +250,22 @@ const MasterAnalysisDisplay: React.FC<{
     }
   }, [analysis, iteration]);
 
+  // Only show if there's reasoning to display
+  if (!analysis.reasoning) {
+    return null;
+  }
+
   return (
-    <div className={`${compact ? 'mt-1' : 'mt-2'} bg-primary/10 dark:bg-primary/12 rounded-lg border-2 border-primary/30 dark:border-primary/35 p-3 shadow-md`}>
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center justify-between text-xs font-bold text-primary dark:text-primary mb-2 hover:opacity-90 transition-opacity"
-      >
-        <span className="flex items-center gap-2">
-          <span className="text-lg">👑</span>
-          <span>Document Analysis{iteration !== undefined ? ` ${iteration}` : ''}</span>
+    <div className={`${compact ? 'mt-1' : 'mt-2'} space-y-1.5`}>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground/70">
+        <Sparkles className="w-3 h-3 text-primary/60" />
+        <span className="font-medium text-foreground/80">
+          Analysis{iteration !== undefined ? ` ${iteration}` : ''}
         </span>
-        <span className="text-[10px] text-muted-foreground/70">{expanded ? '▼' : '▶'}</span>
-      </button>
-      {expanded && (
-        <div className="text-xs text-foreground space-y-2 mt-2">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-primary/80">Confidence:</span>
-            <span className="text-foreground font-medium">{(analysis.confidence * 100).toFixed(0)}%</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-primary/80">Status:</span>
-            <span className={analysis.completeness ? 'text-primary font-medium' : 'text-muted-foreground/80'}>
-              {analysis.completeness ? '✓ Complete' : '⏳ In Progress'}
-            </span>
-          </div>
-          {analysis.reasoning && (
-            <div className="mt-3 pt-2 border-t border-primary/15">
-              <div className="text-[11px] font-semibold text-primary/70 mb-1.5">Reasoning Preview:</div>
-              <div className="text-[11px] text-foreground/80 leading-relaxed italic bg-muted/30 p-2 rounded">
-                {analysis.reasoning}
-              </div>
-            </div>
-          )}
-          {analysis.gaps && analysis.gaps.length > 0 && (
-            <div className="mt-2">
-              <span className="font-semibold text-primary/70 text-[11px]">Gaps:</span>
-              <span className="text-foreground/70 text-[11px] ml-1.5">
-                {analysis.gaps.slice(0, 3).join(', ')}
-                {analysis.gaps.length > 3 && ` +${analysis.gaps.length - 3} more`}
-              </span>
-            </div>
-          )}
-          {analysis.issues && analysis.issues.length > 0 && (
-            <div className="mt-2">
-              <span className="font-semibold text-primary/70 text-[11px]">Issues:</span>
-              <span className="text-foreground/70 text-[11px] ml-1.5">
-                {analysis.issues.slice(0, 2).join(', ')}
-                {analysis.issues.length > 2 && ` +${analysis.issues.length - 2} more`}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
+      </div>
+      <div className="text-xs text-foreground/75 leading-relaxed pl-6 italic">
+        {analysis.reasoning}
+      </div>
     </div>
   );
 });
