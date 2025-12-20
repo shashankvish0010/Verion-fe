@@ -1,5 +1,5 @@
 import { apiClient, aiChatClient, API_ENDPOINTS } from '@/shared/api/apiClient';
-import type { SendMessageJobResponse, JobStatusResponse } from '@/features/ai-chat/calls';
+import type { SendMessageJobResponse, JobStatusResponse, ChainOfThoughtProgress } from '@/features/ai-chat/calls';
 
 // Types and Interfaces
 export interface DocumentSnippet {
@@ -123,7 +123,7 @@ export interface ProcessingStatusResponse {
   data: {
     id: string;
     status: 'waiting' | 'active' | 'completed' | 'failed';
-    progress: number;
+    progress?: number | ChainOfThoughtProgress;
     createdAt: string;
     processedAt?: string | null;
     finishedAt?: string | null;
