@@ -127,20 +127,6 @@ export const ChainOfThought: React.FC<ChainOfThoughtProps> = React.memo(({ progr
           )}
         </div>
 
-        {/* Metadata: Documents retrieved - Medium intensity */}
-        {structuredProgress.metadata?.documentsRetrieved !== undefined && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground/70 pl-6">
-            <span className="text-primary/60">📄</span>
-            <span>
-              {structuredProgress.metadata.documentsRetrieved} document
-              {structuredProgress.metadata.documentsRetrieved !== 1 ? 's' : ''} retrieved
-              {structuredProgress.metadata.chunksProcessed !== undefined && (
-                <> • {structuredProgress.metadata.chunksProcessed} segments</>
-              )}
-            </span>
-          </div>
-        )}
-
         {/* Master Analysis - High intensity with subtle background - Always show when available */}
         {structuredProgress.metadata?.masterAnalysis && (
           <div className="pl-6 mt-2">
@@ -200,12 +186,6 @@ export const ChainOfThought: React.FC<ChainOfThoughtProps> = React.memo(({ progr
                   </div>
                   {item.details && (
                     <div className="pl-3.5 text-[11px] text-muted-foreground/60">{item.details}</div>
-                  )}
-                  {item.metadata?.documentsRetrieved !== undefined && (
-                    <div className="pl-3.5 text-[11px] text-muted-foreground/60">
-                      📄 {item.metadata.documentsRetrieved} document
-                      {item.metadata.documentsRetrieved !== 1 ? 's' : ''}
-                    </div>
                   )}
                   {item.metadata?.masterAnalysis && (
                     <div className="pl-3.5 mt-1">
