@@ -4,6 +4,7 @@ import type React from "react"
 import { useState } from "react"
 import { Eye, EyeOff, AlertCircle } from "lucide-react"
 import { useLogin } from '@/features/auth/hooks'
+import Link from 'next/link'
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
@@ -124,18 +125,23 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={login.isPending}
-              className="w-full text-black disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium py-2.5 rounded-md border border-white/20 hover:bg-white/10"
+              className="w-full disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-semibold py-3 rounded-md shadow-lg hover:shadow-xl hover:scale-[1.02] active:scale-[0.98]"
               style={{ 
-                backgroundColor: 'white', 
-                color: 'black',
-                borderColor: 'rgba(255, 255, 255, 0.2)'
+                backgroundColor: 'hsl(var(--primary))', 
+                color: 'hsl(var(--primary-foreground))',
               }}
             >
               {login.isPending ? 'Signing In...' : 'Sign In'}
             </button>
           </form>
 
-          <div className="mt-6 text-center">
+          <div className="mt-6 text-center space-y-2">
+            <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
+              Don't have an account?{" "}
+              <Link href="/signup" className="transition-colors font-medium" style={{ color: 'var(--primary)' }}>
+                Sign up
+              </Link>
+            </p>
             <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
               Need help?{" "}
               <button className="transition-colors font-medium" style={{ color: 'var(--primary)' }}>
