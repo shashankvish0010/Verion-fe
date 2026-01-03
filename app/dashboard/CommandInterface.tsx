@@ -704,7 +704,7 @@ const CommandInterface = () => {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <img 
-                    src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg" 
+                    src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png" 
                     alt="K&B Legal AI Logo"
                     className="w-8 h-8 object-contain"
                   />
@@ -1139,7 +1139,7 @@ const CommandInterface = () => {
           <div className="text-center space-y-4">
                 <div className="flex items-center justify-center">
             <img 
-              src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg" 
+              src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png" 
               alt="K&B Legal AI Logo"
                     className="w-16 h-16 object-contain"
             />

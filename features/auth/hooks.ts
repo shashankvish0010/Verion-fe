@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
-import { authCalls, type LoginCredentials, type SignupCredentials, type User } from './calls';
+import { authCalls, type LoginCredentials, type SignupCredentials, type TenantSignupCredentials, type User } from './calls';
 
 // Query keys
 export const authKeys = {
@@ -55,6 +55,37 @@ export const useLogin = () => {
   });
 };
 
+// Tenant signup mutation
+export const useTenantSignup = () => {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
+  return useMutation({
+    mutationFn: authCalls.tenantSignup,
+    onSuccess: (data) => {
+      // Store token and tenant data
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('token', data.data.token);
+        localStorage.setItem('tenant', JSON.stringify(data.data.tenant));
+      }
+      
+      // Update auth state
+      queryClient.invalidateQueries({ queryKey: authKeys.user() });
+      
+      // Show success message
+      toast.success('Tenant registered successfully!');
+      
+      // Redirect to dashboard
+      router.push('/dashboard');
+    },
+    onError: (error: any) => {
+      const errorMessage = error?.response?.data?.message || error?.message || 'Failed to register tenant. Please try again.';
+      console.error('Tenant signup error:', error);
+      toast.error(errorMessage);
+    },
+  });
+};
+
 // Signup mutation
 export const useSignup = () => {
   const queryClient = useQueryClient();
@@ -79,8 +110,9 @@ export const useSignup = () => {
       router.push('/dashboard');
     },
     onError: (error: any) => {
-      const errorMessage = error?.message || 'Failed to create account. Please try again.';
+      const errorMessage = error?.response?.data?.message || error?.message || 'Failed to create account. Please try again.';
       console.error('Signup error:', error);
+      toast.error(errorMessage);
     },
   });
 };

@@ -8,6 +8,8 @@ export interface User {
   email: string;
   role: string;
   phone?: string;
+  tenantId?: string;
+  tenant?: Tenant;
 }
 
 export interface AuthResponse {
@@ -28,8 +30,31 @@ export interface SignupCredentials {
   lastName: string;
   email: string;
   password: string;
+  tenantId: string; // REQUIRED - NEW
   phone?: string;
   role: 'client' | 'lawyer' | 'admin';
+}
+
+export interface TenantSignupCredentials {
+  firmName: string;
+  address?: string; // optional
+  email: string;
+  password: string;
+}
+
+export interface Tenant {
+  id: string;
+  name: string;
+  chunksIndex: string;
+  documentsIndex: string;
+}
+
+export interface TenantSignupResponse {
+  success: boolean;
+  data: {
+    tenant: Tenant;
+    token: string;
+  };
 }
 
 // API Calls
@@ -37,6 +62,12 @@ export const authCalls = {
   // Login user
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
     const response = await apiClient.post(API_ENDPOINTS.AUTH.LOGIN, credentials);
+    return response.data;
+  },
+
+  // Register new tenant
+  tenantSignup: async (credentials: TenantSignupCredentials): Promise<TenantSignupResponse> => {
+    const response = await apiClient.post(API_ENDPOINTS.AUTH.TENANT_SIGNUP, credentials);
     return response.data;
   },
 

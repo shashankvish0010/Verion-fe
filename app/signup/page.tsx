@@ -11,13 +11,17 @@ export default function SignupPage() {
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [tenantId, setTenantId] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const signup = useSignup()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim() || !tenantId.trim()) {
+      return
+    }
     try {
-      await signup.mutateAsync({ firstName, lastName, email, password, role: 'client' })
+      await signup.mutateAsync({ firstName, lastName, email, password, tenantId: tenantId.trim(), role: 'client' })
     } catch (error) {
       // Error is already handled by the hook with toast
     }
@@ -31,7 +35,7 @@ export default function SignupPage() {
           <div className="text-center">
             <div className="mx-auto w-32 h-32 mb-6 flex items-center justify-center">
               <img
-                src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg"
+                src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png"
                 alt="K3 Law Firm Logo"
                 className="w-full h-full object-contain"
               />
@@ -126,6 +130,26 @@ export default function SignupPage() {
                 </div>
 
                 <div className="space-y-2">
+                  <label htmlFor="tenantId" className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>
+                    Tenant ID *
+                  </label>
+                  <input
+                    id="tenantId"
+                    type="text"
+                    placeholder="Enter your tenant ID"
+                    value={tenantId}
+                    onChange={(e) => setTenantId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200"
+                    style={{ 
+                      backgroundColor: 'var(--input)', 
+                      borderColor: 'var(--border)', 
+                      color: 'var(--foreground)'
+                    }}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
                   <label htmlFor="password" className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>
                     Password *
                   </label>
@@ -168,11 +192,17 @@ export default function SignupPage() {
                 </button>
               </form>
 
-              <div className="mt-6 text-center">
+              <div className="mt-6 text-center space-y-2">
                 <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
                   Already have an account?{" "}
                   <Link href="/login" className="transition-colors font-medium" style={{ color: 'var(--primary)' }}>
                     Sign in
+                  </Link>
+                </p>
+                <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
+                  Register your firm instead?{" "}
+                  <Link href="/tenant-signup" className="transition-colors font-medium" style={{ color: 'var(--primary)' }}>
+                    Tenant Signup
                   </Link>
                 </p>
               </div>

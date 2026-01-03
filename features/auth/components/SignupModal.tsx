@@ -17,6 +17,7 @@ export default function SignupModal({ isOpen, onClose, onSwitchToLogin }: Signup
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [phone, setPhone] = useState('')
+  const [tenantId, setTenantId] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [role, setRole] = useState<'client' | 'lawyer' | 'admin'>('client')
   
@@ -27,7 +28,7 @@ export default function SignupModal({ isOpen, onClose, onSwitchToLogin }: Signup
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     
-    if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim()) {
+    if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim() || !tenantId.trim()) {
       toast.error('Please fill in all required fields')
       return
     }
@@ -38,6 +39,7 @@ export default function SignupModal({ isOpen, onClose, onSwitchToLogin }: Signup
         lastName, 
         email, 
         password, 
+        tenantId: tenantId.trim(),
         phone: phone.trim() || undefined,
         role 
       })
@@ -132,6 +134,27 @@ export default function SignupModal({ isOpen, onClose, onSwitchToLogin }: Signup
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full pl-10 pr-3 py-3 border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-green-100 focus:border-green-500 transition-all duration-200 bg-gray-50 focus:bg-white"
                   placeholder="Enter your email"
+                  required
+                />
+              </div>
+            </div>
+
+            {/* Tenant ID */}
+            <div className="space-y-2">
+              <label htmlFor="tenantId" className="block text-sm font-semibold text-gray-700">
+                Tenant ID *
+              </label>
+              <div className="relative group">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <Shield className="h-5 w-5 text-gray-400 group-focus-within:text-green-500 transition-colors" />
+                </div>
+                <input
+                  id="tenantId"
+                  type="text"
+                  value={tenantId}
+                  onChange={(e) => setTenantId(e.target.value)}
+                  className="w-full pl-10 pr-3 py-3 border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-green-100 focus:border-green-500 transition-all duration-200 bg-gray-50 focus:bg-white"
+                  placeholder="Enter your tenant ID"
                   required
                 />
               </div>

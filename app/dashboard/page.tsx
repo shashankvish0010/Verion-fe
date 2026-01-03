@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, Suspense } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useLogout } from '@/features/auth'
+import { useLogout, useCurrentUser } from '@/features/auth'
 import { 
   useSessionMessages,
   useChatSessions,
@@ -51,6 +51,7 @@ import { ChainOfThought } from '@/components/ChainOfThought'
 
 function DashboardPage() {
   const { logout } = useLogout()
+  const { data: userData, isLoading: isLoadingUser } = useCurrentUser()
   const [showChatHistory, setShowChatHistory] = useState(false)
   // Initialize sessionId as null to avoid hydration mismatch (will be set in useEffect)
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
@@ -684,7 +685,9 @@ function DashboardPage() {
     <div className="h-screen flex flex-col bg-background overflow-hidden relative">
       {/* Top Navbar - Full Width */}
       <div className="w-full border-b border-border bg-background flex items-center justify-between px-6 py-4">
-        <h1 className="text-lg font-semibold text-foreground">Kim & Bae</h1>
+        <h1 className="text-lg font-semibold text-foreground">
+          {isLoadingUser ? 'Loading...' : (userData?.user?.tenant?.name || 'Loading...')}
+        </h1>
         
         <div className="flex items-center gap-2">
           <Button 

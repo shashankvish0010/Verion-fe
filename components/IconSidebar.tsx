@@ -84,7 +84,7 @@ export default function IconSidebar({ activeFeature }: IconSidebarProps) {
       {/* Logo at the top */}
       <div className="mb-6">
         <img 
-          src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg" 
+          src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png" 
           alt="Company Logo"
           className="w-10 h-10 object-contain rounded-lg"
         />

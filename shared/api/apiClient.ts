@@ -44,6 +44,7 @@ export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/api/v1/auth/login',
     SIGNUP: '/api/v1/auth/signup',
+    TENANT_SIGNUP: '/api/v1/auth/tenant-signup',
     ME: '/api/v1/auth/profile',
   },
   USERS: {

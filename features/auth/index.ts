@@ -7,6 +7,9 @@ export type {
   AuthResponse,
   LoginCredentials,
   SignupCredentials,
+  TenantSignupCredentials,
+  Tenant,
+  TenantSignupResponse,
 } from './calls';
 
 // Re-export query keys

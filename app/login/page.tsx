@@ -29,7 +29,7 @@ export default function LoginPage() {
           <div className="text-center">
             <div className="mx-auto w-32 h-32 mb-6 flex items-center justify-center">
               <img
-                src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg"
+                src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png"
                 alt="K3 Law Firm Logo"
                 className="w-full h-full object-contain"
               />
@@ -140,6 +140,12 @@ export default function LoginPage() {
               Don't have an account?{" "}
               <Link href="/signup" className="transition-colors font-medium" style={{ color: 'var(--primary)' }}>
                 Sign up
+              </Link>
+            </p>
+            <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
+              Register your firm?{" "}
+              <Link href="/tenant-signup" className="transition-colors font-medium" style={{ color: 'var(--primary)' }}>
+                Tenant Signup
               </Link>
             </p>
             <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
