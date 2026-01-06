@@ -169,10 +169,18 @@ export const useIsAuthenticated = () => {
 
 // Get current user query
 export const useCurrentUser = () => {
+  const [hasToken, setHasToken] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setHasToken(!!localStorage.getItem('token'));
+    }
+  }, []);
+
   return useQuery({
     queryKey: authKeys.user(),
     queryFn: authCalls.getCurrentUser,
-    enabled: !!localStorage.getItem('token'),
+    enabled: hasToken,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
     retry: 2,

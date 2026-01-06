@@ -348,12 +348,15 @@ function DashboardPage() {
 
   // Generate fresh presigned URL for document viewing
   const generateViewUrl = async (s3Key?: string, fileName?: string, docId?: string) => {
+    if (typeof window === 'undefined') return null;
     try {
+      const token = localStorage.getItem('token');
+      if (!token) return null;
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/v1/documents/download-url`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
+          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({ s3Key, fileName, docId }),
       })
