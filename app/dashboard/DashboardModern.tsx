@@ -103,7 +103,7 @@ export default function DashboardModern() {
           <div className="text-center space-y-4 mb-8">
             <div className="flex items-center justify-center">
               <img 
-                src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png" 
+                src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/Verion11.png" 
                 alt="K&B Legal AI Logo"
                 className="w-16 h-16 object-contain"
               />

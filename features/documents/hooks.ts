@@ -8,6 +8,7 @@ export const documentKeys = {
   all: ['documents'] as const,
   userDocuments: () => [...documentKeys.all, 'user'] as const,
   document: (id: string) => [...documentKeys.all, 'document', id] as const,
+  progress: (docId: string) => [...documentKeys.all, 'progress', docId] as const,
 };
 
 // Hook to get user documents
@@ -307,12 +308,37 @@ export const useParallelUploads = (options: ParallelUploadsOptions = {}) => {
         try {
           // Extract folder path if available - use dynamic function first, then fallback to options
           const folderPath = dynamicExtractFolderPath?.(file, index) || options.extractFolderPath?.(file, index);
-          await documentCalls.uploadDocumentWithProgress(
+          const uploadResponse = await documentCalls.uploadDocumentWithProgress(
             file, 
             (p) => options.onProgress?.(index, p),
             folderPath,
             isFolderUpload
           );
+          
+          // Store docId mapping if available in response
+          if (uploadResponse?.success && uploadResponse?.data) {
+            const uploadData = uploadResponse.data as any;
+            // Try multiple possible locations for docId and objectKey
+            const docId = uploadData.docId || uploadData.documentId || uploadData.document?.docId || (uploadData as any).docId;
+            const objectKey = uploadData.objectKey || uploadData.s3Key || uploadData.document?.url || uploadData.document?.id;
+            
+            console.log('📤 Upload response structure:', {
+              uploadResponse,
+              uploadData,
+              docId,
+              objectKey,
+              fullData: JSON.stringify(uploadResponse, null, 2)
+            });
+            
+            if (docId && objectKey) {
+              const { storeDocIdMapping } = require('@/shared/utils/docIdStorage');
+              storeDocIdMapping(objectKey, docId);
+              console.log('✅ Stored docId mapping:', { objectKey, docId });
+            } else {
+              console.warn('⚠️ Missing docId or objectKey in upload response:', { docId, objectKey, uploadData });
+            }
+          }
+          
           options.onStatusChange?.(index, 'uploaded');
         } catch (e: any) {
           options.onStatusChange?.(index, 'failed');
@@ -364,4 +390,23 @@ export const useParallelUploads = (options: ParallelUploadsOptions = {}) => {
   }, [options]);
 
   return { start };
+};
+
+// Hook to poll document processing progress
+export const useDocumentProgress = (docId: string | null, enabled: boolean = true) => {
+  const query = useQuery({
+    queryKey: documentKeys.progress(docId || ''),
+    queryFn: () => documentCalls.getDocumentProgress(docId!),
+    enabled: enabled && !!docId,
+    refetchInterval: (query) => {
+      // Poll every 2 seconds if processing, stop if completed
+      const responseData = (query.state as any)?.data;
+      const status = responseData?.data?.status;
+      return status === 'completed' || status === undefined ? false : 2000;
+    },
+    staleTime: 0, // Always refetch
+    retry: 2,
+  });
+  
+  return query;
 };

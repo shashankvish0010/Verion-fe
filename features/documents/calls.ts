@@ -1,4 +1,4 @@
-import { apiClient, uploadClient, documentProcessingClient, API_ENDPOINTS } from '@/shared/api/apiClient';
+import { apiClient, uploadClient, documentProcessingClient, deleteClient, API_ENDPOINTS } from '@/shared/api/apiClient';
 
 // Types and Interfaces
 export interface DocumentFile {
@@ -29,6 +29,32 @@ export interface DocumentListResponse {
 export interface DeleteResponse {
   success: boolean;
   message: string;
+}
+
+export interface DeleteDocumentRequest {
+  docId?: string;
+  objectKey?: string;
+}
+
+export interface DeleteDocumentResponse {
+  success: boolean;
+  message: string;
+  data?: {
+    docId: string;
+    objectKey: string;
+    tenantId: string;
+    deletionResults: {
+      s3: boolean;
+      openSearch: boolean;
+      progress: boolean;
+    };
+  };
+  results?: {
+    s3: boolean;
+    openSearch: boolean;
+    progress: boolean;
+  };
+  error?: string;
 }
 
 // API Calls
@@ -341,6 +367,32 @@ export const documentCalls = {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+    });
+    return response.data;
+  },
+
+  // Get document processing progress
+  getDocumentProgress: async (docId: string): Promise<{
+    success: boolean;
+    data: {
+      docId: string;
+      progress: number;
+      status: 'initializing' | 'processing' | 'completed';
+    };
+  }> => {
+    const response = await apiClient.get(API_ENDPOINTS.DOCUMENTS.PROGRESS(docId));
+    return response.data;
+  },
+
+  // Delete document from all locations (S3, OpenSearch, Progress tracking)
+  deleteDocument: async (request: DeleteDocumentRequest): Promise<DeleteDocumentResponse> => {
+    if (!request.docId && !request.objectKey) {
+      throw new Error('Either docId or objectKey is required');
+    }
+    
+    // Use deleteClient which has no timeout - delete operations can take variable time
+    const response = await deleteClient.delete(API_ENDPOINTS.DOCUMENTS.DELETE_DOCUMENT, {
+      data: request,
     });
     return response.data;
   },

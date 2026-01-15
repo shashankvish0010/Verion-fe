@@ -32,7 +32,7 @@ export interface SignupCredentials {
   password: string;
   tenantId: string; // REQUIRED - NEW
   phone?: string;
-  role: 'client' | 'lawyer' | 'admin';
+  role: 'employee' | 'admin' | 'tenant';
 }
 
 export interface TenantSignupCredentials {
@@ -40,6 +40,7 @@ export interface TenantSignupCredentials {
   address?: string; // optional
   email: string;
   password: string;
+  size?: 'small' | 'medium' | 'large'; // optional size field
 }
 
 export interface Tenant {
@@ -49,11 +50,33 @@ export interface Tenant {
   documentsIndex: string;
 }
 
+// Tenant signup response (202 Accepted with jobId)
 export interface TenantSignupResponse {
   success: boolean;
+  message: string;
   data: {
-    tenant: Tenant;
-    token: string;
+    jobId: string;
+    status: 'queued';
+  };
+}
+
+// Tenant signup status response
+export type TenantSignupStatus = 'queued' | 'processing' | 'completed' | 'failed';
+
+export interface TenantSignupStatusResponse {
+  success: boolean;
+  data: {
+    jobId: string;
+    status: TenantSignupStatus;
+    progress: number; // 0-100
+    message: string;
+    result?: {
+      success: boolean;
+      tenant: Tenant;
+      user: User;
+      token: string;
+    };
+    error?: string;
   };
 }
 
@@ -61,20 +84,49 @@ export interface TenantSignupResponse {
 export const authCalls = {
   // Login user
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
-    const response = await apiClient.post(API_ENDPOINTS.AUTH.LOGIN, credentials);
-    return response.data;
+    try {
+      const response = await apiClient.post(API_ENDPOINTS.AUTH.LOGIN, credentials);
+      return response.data;
+    } catch (error: any) {
+      // Handle network errors specifically
+      if (!error.response) {
+        // Network error - server not reachable
+        const baseURL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+        throw new Error(
+          `Unable to connect to the server. Please ensure the API is running at ${baseURL}`
+        );
+      }
+      throw error;
+    }
   },
 
-  // Register new tenant
+  // Register new tenant (returns 202 with jobId)
   tenantSignup: async (credentials: TenantSignupCredentials): Promise<TenantSignupResponse> => {
     const response = await apiClient.post(API_ENDPOINTS.AUTH.TENANT_SIGNUP, credentials);
     return response.data;
   },
 
+  // Get tenant signup status
+  getTenantSignupStatus: async (jobId: string): Promise<TenantSignupStatusResponse> => {
+    const response = await apiClient.get(API_ENDPOINTS.AUTH.TENANT_SIGNUP_STATUS(jobId));
+    return response.data;
+  },
+
   // Register new user
   signup: async (credentials: SignupCredentials): Promise<AuthResponse> => {
-    const response = await apiClient.post(API_ENDPOINTS.AUTH.SIGNUP, credentials);
-    return response.data;
+    try {
+      console.log('Signup request:', { endpoint: API_ENDPOINTS.AUTH.SIGNUP, credentials: { ...credentials, password: '***' } });
+      const response = await apiClient.post(API_ENDPOINTS.AUTH.SIGNUP, credentials);
+      return response.data;
+    } catch (error: any) {
+      console.error('Signup API error:', {
+        status: error?.response?.status,
+        statusText: error?.response?.statusText,
+        data: error?.response?.data,
+        message: error?.message,
+      });
+      throw error;
+    }
   },
 
   // Get current user

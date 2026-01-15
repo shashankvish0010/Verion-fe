@@ -39,12 +39,19 @@ const FILE_BROWSER_CONFIG = {
   timeout: 120000, // 120 seconds for file browser operations (S3 listing/searching can be slow with large buckets)
 } as const;
 
+// Delete operations configuration with no timeout (can take variable time)
+const DELETE_CONFIG = {
+  ...API_CONFIG,
+  timeout: 0, // No timeout - delete operations can take variable time
+} as const;
+
 // API endpoints
 export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/api/v1/auth/login',
     SIGNUP: '/api/v1/auth/signup',
     TENANT_SIGNUP: '/api/v1/auth/tenant-signup',
+    TENANT_SIGNUP_STATUS: (jobId: string) => `/api/v1/auth/tenant-signup/status/${jobId}`,
     ME: '/api/v1/auth/profile',
   },
   USERS: {
@@ -60,6 +67,7 @@ export const API_ENDPOINTS = {
     UPLOAD: '/api/v1/documents/upload',
     USER_DOCUMENTS: '/api/v1/documents/user',
     DELETE: (id: string) => `/api/v1/documents/${id}`,
+    DELETE_DOCUMENT: '/api/v1/documents/delete',
     DOWNLOAD: (id: string) => `/api/v1/documents/${id}/download`,
     ANALYSIS: (id: string) => `/api/v1/documents/${id}/analysis`,
     DRAFT: '/api/v1/documents/draft',
@@ -69,6 +77,7 @@ export const API_ENDPOINTS = {
     EXTRACT_TEXT: '/api/v1/documents/extract-text',
     SUMMARIZE_TEXT: '/api/v1/documents/summarize-text',
     SEARCH: '/api/v1/documents/search/documents',
+    PROGRESS: (docId: string) => `/api/v1/documents/progress/${docId}`,
   },
   UPLOADS: {
     INIT_BATCH: '/api/v1/upload/batch',
@@ -132,6 +141,15 @@ const createApiClient = (): AxiosInstance => {
   client.interceptors.response.use(
     (response: AxiosResponse) => response,
     (error) => {
+      // Handle network errors
+      if (!error.response) {
+        // Network error - enhance error message
+        if (error.code === 'ERR_NETWORK' || error.message === 'Network Error') {
+          const baseURL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+          error.message = `Network Error: Cannot connect to ${baseURL}. Please ensure the API server is running.`;
+        }
+      }
+      
       if (error.response?.status === 401) {
         // Token expired or invalid
         if (typeof window !== 'undefined') {
@@ -361,6 +379,47 @@ const createFileBrowserClient = (): AxiosInstance => {
 }
 
 export const fileBrowserClient = createFileBrowserClient()
+
+// Create a separate client for delete operations with no timeout
+const createDeleteClient = (): AxiosInstance => {
+  const client = axios.create(DELETE_CONFIG)
+
+  // Add auth token to requests
+  client.interceptors.request.use(
+    (config: InternalAxiosRequestConfig) => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`
+      }
+      return config
+    },
+    (error) => {
+      return Promise.reject(error)
+    }
+  )
+
+  // Handle auth errors and responses
+  client.interceptors.response.use(
+    (response: AxiosResponse) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        // Token expired or invalid
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('token')
+          localStorage.removeItem('user')
+          if (window.location.pathname !== '/') {
+            window.location.href = '/'
+          }
+        }
+      }
+      return Promise.reject(error)
+    }
+  )
+
+  return client
+}
+
+export const deleteClient = createDeleteClient()
 
 // Helper functions
 export const handleApiError = (error: any): string => {

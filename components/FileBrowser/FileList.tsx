@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { FileItem } from '@/features/file-browser/types';
 import { fileBrowserApi } from '@/features/file-browser/fileBrowserApi';
+import FileProgressPill from '@/components/FileProgressPill';
+import FileProgressPillWithPolling from '@/components/FileProgressPillWithPolling';
 
 interface FileListProps {
   items: FileItem[];
@@ -24,6 +26,14 @@ interface FileListProps {
   deletingFiles?: Set<string>;
   movingFiles?: Set<string>;
   viewMode?: 'list' | 'grid';
+  uploadProgress?: Record<string, {
+    docId: string;
+    progress: number;
+    status: 'initializing' | 'processing' | 'completed';
+    error?: string;
+  }>;
+  onUploadProgressUpdate?: (objectKey: string, progress: number, status: 'initializing' | 'processing' | 'completed') => void;
+  onUploadComplete?: (objectKey: string) => void;
   onItemClick: (item: FileItem) => void;
   onItemSelect: (item: FileItem, selected: boolean) => void;
   onItemDoubleClick: (item: FileItem) => void;
@@ -46,6 +56,14 @@ interface FileItemRowProps {
   selectedItems: Set<string>;
   isDeleting?: boolean;
   isMoving?: boolean;
+  uploadProgress?: {
+    docId: string;
+    progress: number;
+    status: 'initializing' | 'processing' | 'completed';
+    error?: string;
+  };
+  onUploadProgressUpdate?: (progress: number, status: 'initializing' | 'processing' | 'completed') => void;
+  onUploadComplete?: () => void;
   onItemClick: (item: FileItem) => void;
   onItemSelect: (item: FileItem, selected: boolean) => void;
   onItemDoubleClick: (item: FileItem) => void;
@@ -64,6 +82,9 @@ const FileItemRow: React.FC<FileItemRowProps> = ({
   selectedItems,
   isDeleting = false,
   isMoving = false,
+  uploadProgress,
+  onUploadProgressUpdate,
+  onUploadComplete,
   onItemClick,
   onItemSelect,
   onItemDoubleClick,
@@ -114,7 +135,7 @@ const FileItemRow: React.FC<FileItemRowProps> = ({
         onDelete(item);
         break;
     }
-  }, [item, onDownload, onMove, onRename, onDelete]);
+  }, [item, onDownload, onMove, onRename, onDelete, onPreview]);
 
   const handleDragStart = useCallback((e: React.DragEvent) => {
     if (item.isFolder) return; // Don't allow dragging folders
@@ -248,6 +269,33 @@ const FileItemRow: React.FC<FileItemRowProps> = ({
         {item.isFolder ? 'Folder' : item.contentType.split('/')[1]?.toUpperCase() || 'FILE'}
       </div>
 
+      {/* Progress Pill - Show automatically if file has docId or is being tracked */}
+      {!item.isFolder && (item.docId || uploadProgress) && (
+        <div className="mr-4">
+          {(() => {
+            // Use uploadProgress if available, otherwise create from item.docId
+            const progress = uploadProgress || (item.docId ? {
+              docId: item.docId,
+              progress: 0,
+              status: 'processing' as const
+            } : null);
+            
+            if (!progress || !progress.docId) return null;
+            
+            return (
+              <FileProgressPillWithPolling
+                docId={progress.docId}
+                initialProgress={progress.progress}
+                initialStatus={progress.status}
+                error={progress.error}
+                onProgressUpdate={onUploadProgressUpdate || undefined}
+                onComplete={onUploadComplete || undefined}
+              />
+            );
+          })()}
+        </div>
+      )}
+
       {/* Actions */}
       <div className="flex items-center">
         {showActions && !item.isFolder && (
@@ -302,6 +350,14 @@ interface FileItemCardProps {
   selectedItems: Set<string>;
   isDeleting?: boolean;
   isMoving?: boolean;
+  uploadProgress?: {
+    docId: string;
+    progress: number;
+    status: 'initializing' | 'processing' | 'completed';
+    error?: string;
+  };
+  onUploadProgressUpdate?: (progress: number, status: 'initializing' | 'processing' | 'completed') => void;
+  onUploadComplete?: () => void;
   onItemClick: (item: FileItem) => void;
   onItemSelect: (item: FileItem, selected: boolean) => void;
   onItemDoubleClick: (item: FileItem) => void;
@@ -320,6 +376,9 @@ const FileItemCard: React.FC<FileItemCardProps> = ({
   selectedItems,
   isDeleting = false,
   isMoving = false,
+  uploadProgress,
+  onUploadProgressUpdate,
+  onUploadComplete,
   onItemClick,
   onItemSelect,
   onItemDoubleClick,
@@ -448,6 +507,33 @@ const FileItemCard: React.FC<FileItemCardProps> = ({
         </div>
       )}
 
+      {/* Progress Pill - Show automatically if file has docId or is being tracked */}
+      {!item.isFolder && (item.docId || uploadProgress) && (
+        <div className="absolute top-2 right-2 z-10">
+          {(() => {
+            // Use uploadProgress if available, otherwise create from item.docId
+            const progress = uploadProgress || (item.docId ? {
+              docId: item.docId,
+              progress: 0,
+              status: 'processing' as const
+            } : null);
+            
+            if (!progress || !progress.docId) return null;
+            
+            return (
+              <FileProgressPillWithPolling
+                docId={progress.docId}
+                initialProgress={progress.progress}
+                initialStatus={progress.status}
+                error={progress.error}
+                onProgressUpdate={onUploadProgressUpdate || undefined}
+                onComplete={onUploadComplete || undefined}
+              />
+            );
+          })()}
+        </div>
+      )}
+
       {/* Actions */}
       {showActions && !item.isFolder && (
         <div className="absolute top-2 right-2 flex items-center space-x-1 bg-background rounded-md shadow-md p-1">
@@ -500,6 +586,9 @@ const FileList: React.FC<FileListProps> = ({
   deletingFiles = new Set(),
   movingFiles = new Set(),
   viewMode = 'list',
+  uploadProgress = {},
+  onUploadProgressUpdate,
+  onUploadComplete,
   onItemClick,
   onItemSelect,
   onItemDoubleClick,
@@ -671,13 +760,18 @@ const FileList: React.FC<FileListProps> = ({
     return (
       <div className="flex-1 overflow-auto p-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-          {sortedItems.map((item) => (
+          {sortedItems.map((item) => {
+            const progress = uploadProgress[item.objectKey];
+            return (
             <FileItemCard
               key={item.id}
               item={item}
               selectedItems={selectedItems}
               isDeleting={deletingFiles.has(item.id)}
               isMoving={movingFiles.has(item.id)}
+              uploadProgress={progress}
+              onUploadProgressUpdate={progress ? (p, s) => onUploadProgressUpdate?.(item.objectKey, p, s) : undefined}
+              onUploadComplete={progress ? () => onUploadComplete?.(item.objectKey) : undefined}
               onItemClick={onItemClick}
               onItemSelect={onItemSelect}
               onItemDoubleClick={onItemDoubleClick}
@@ -690,7 +784,8 @@ const FileList: React.FC<FileListProps> = ({
               onDragEnd={handleDragEnd}
               onDrop={handleDrop}
             />
-          ))}
+            );
+          })}
         </div>
       </div>
     );
@@ -780,23 +875,32 @@ const FileList: React.FC<FileListProps> = ({
                   transform: `translateY(${virtualItem.start}px)`,
                 }}
               >
-                <FileItemRow
-                  item={sortedItems[virtualItem.index]}
-                  selectedItems={selectedItems}
-                  isDeleting={deletingFiles.has(sortedItems[virtualItem.index].id)}
-                  isMoving={movingFiles.has(sortedItems[virtualItem.index].id)}
-                  onItemClick={onItemClick}
-                  onItemSelect={onItemSelect}
-                  onItemDoubleClick={onItemDoubleClick}
-                  onDelete={onDelete}
-                  onMove={onMove}
-                  onRename={onRename}
-                  onDownload={onDownload}
-                  onPreview={onPreview}
-                  onDragStart={handleDragStart}
-                  onDragEnd={handleDragEnd}
-                  onDrop={handleDrop}
-                />
+                {(() => {
+                  const item = sortedItems[virtualItem.index];
+                  const progress = uploadProgress[item.objectKey];
+                  return (
+                    <FileItemRow
+                      item={item}
+                      selectedItems={selectedItems}
+                      isDeleting={deletingFiles.has(item.id)}
+                      isMoving={movingFiles.has(item.id)}
+                      uploadProgress={progress}
+                      onUploadProgressUpdate={progress ? (p, s) => onUploadProgressUpdate?.(item.objectKey, p, s) : undefined}
+                      onUploadComplete={progress ? () => onUploadComplete?.(item.objectKey) : undefined}
+                      onItemClick={onItemClick}
+                      onItemSelect={onItemSelect}
+                      onItemDoubleClick={onItemDoubleClick}
+                      onDelete={onDelete}
+                      onMove={onMove}
+                      onRename={onRename}
+                      onDownload={onDownload}
+                      onPreview={onPreview}
+                      onDragStart={handleDragStart}
+                      onDragEnd={handleDragEnd}
+                      onDrop={handleDrop}
+                    />
+                  );
+                })()}
               </div>
             ))}
           </div>

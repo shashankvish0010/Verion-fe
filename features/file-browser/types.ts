@@ -10,6 +10,7 @@ export interface FileItem {
   objectKey: string;
   status: string;
   downloadUrl?: string;
+  docId?: string; // Document ID for progress tracking
 }
 
 export interface FolderStructure {

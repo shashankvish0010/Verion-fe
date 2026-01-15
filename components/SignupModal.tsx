@@ -13,7 +13,7 @@ interface SignupFormData {
   password: string
   confirmPassword: string
   phone?: string
-  role: 'client' | 'lawyer'
+  role: 'employee' | 'admin' | 'tenant'
 }
 
 interface SignupModalProps {

@@ -285,10 +285,13 @@ class FileBrowserApi {
     
     // Extract filename from objectKey
     const fileName = uploadData.objectKey.split('/').pop() || file.name;
+    
+    // Extract docId if available (for progress tracking)
+    const docId = uploadData.docId || uploadData.documentId || null;
 
     // Return file metadata without calling getFileMetadata (which causes 404)
     // The upload completes successfully, and the file will appear in the list after refresh
-    return {
+    const fileItem: FileItem = {
       id: uploadData.objectKey,
       name: fileName,
       objectKey: uploadData.objectKey,
@@ -299,8 +302,15 @@ class FileBrowserApi {
       contentType: uploadData.contentType,
       lastModified: new Date(),
       status: 'completed',
-      downloadUrl: '' // Will be generated when needed
+      downloadUrl: '', // Will be generated when needed
     };
+    
+    // Add docId if available
+    if (docId) {
+      (fileItem as any).docId = docId;
+    }
+    
+    return fileItem;
   }
 
   /**

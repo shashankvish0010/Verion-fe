@@ -19,7 +19,7 @@ export default function SignupModal({ isOpen, onClose, onSwitchToLogin }: Signup
   const [phone, setPhone] = useState('')
   const [tenantId, setTenantId] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [role, setRole] = useState<'client' | 'lawyer' | 'admin'>('client')
+  const [role, setRole] = useState<'employee' | 'admin' | 'tenant'>('employee')
   
   const signup = useSignup()
 
@@ -217,7 +217,7 @@ export default function SignupModal({ isOpen, onClose, onSwitchToLogin }: Signup
                 <select
                   id="role"
                   value={role}
-                  onChange={(e) => setRole(e.target.value as 'client' | 'lawyer' | 'admin')}
+                  onChange={(e) => setRole(e.target.value as 'employee' | 'admin' | 'tenant')}
                   className="w-full px-3 py-3 border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-green-100 focus:border-green-500 transition-all duration-200 bg-gray-50 focus:bg-white appearance-none cursor-pointer"
                 >
                   <option value="client">👤 Client</option>

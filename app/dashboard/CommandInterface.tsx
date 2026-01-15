@@ -70,6 +70,8 @@ const CommandInterface = () => {
     s3Url?: string;
     fileName?: string;
     docId?: string;
+    topSnippets?: DocumentSnippet[];
+    pageNumbers?: number[];
   }>({
     open: false,
   });
@@ -95,7 +97,7 @@ const CommandInterface = () => {
   const currentSession = sessionsData?.data?.find(s => s.id === currentSessionId);
 
   // Handle document preview
-  const handlePreviewFile = (s3Url: string, fileName: string, docId?: string) => {
+  const handlePreviewFile = (s3Url: string, fileName: string, docId?: string, match?: DocumentMatch) => {
     const s3Key = extractS3KeyFromUrl(s3Url);
     setPreviewState({
       open: true,
@@ -103,6 +105,8 @@ const CommandInterface = () => {
       s3Url,
       fileName,
       docId,
+      topSnippets: match?.topSnippets || [],
+      pageNumbers: match?.pageNumbers || [],
     });
   };
 
@@ -704,7 +708,7 @@ const CommandInterface = () => {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <img 
-                    src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png" 
+                    src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg" 
                     alt="K&B Legal AI Logo"
                     className="w-8 h-8 object-contain"
                   />
@@ -861,7 +865,8 @@ const CommandInterface = () => {
                                               onClick={() => handlePreviewFile(
                                                 s3Url,
                                                 docName,
-                                                match.doc_id
+                                                match.doc_id,
+                                                match
                                               )}
                                               className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors flex items-center gap-1"
                                               title="Preview document"
@@ -1139,7 +1144,7 @@ const CommandInterface = () => {
           <div className="text-center space-y-4">
                 <div className="flex items-center justify-center">
             <img 
-              src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png" 
+              src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/images-12.jpeg" 
               alt="K&B Legal AI Logo"
                     className="w-16 h-16 object-contain"
             />
@@ -1347,6 +1352,8 @@ const CommandInterface = () => {
         s3Url={previewState.s3Url}
         fileName={previewState.fileName}
         docId={previewState.docId}
+        topSnippets={previewState.topSnippets}
+        pageNumbers={previewState.pageNumbers}
       />
     </div>
   );

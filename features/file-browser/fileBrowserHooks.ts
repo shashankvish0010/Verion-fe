@@ -118,12 +118,14 @@ export function useFileBrowser() {
     mutationFn: ({ file, folderPath, onProgress }: { file: File; folderPath: string; onProgress?: (progress: number) => void }) =>
       fileBrowserApi.uploadFileToFolder(file, folderPath, onProgress),
     onSuccess: async () => {
-      // Invalidate and refetch all queries related to files
+      // Force refetch (not just invalidate) to get the newly uploaded file immediately
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['files'], refetchType: 'active' }),
         queryClient.invalidateQueries({ queryKey: ['browse'], refetchType: 'active' }),
         queryClient.invalidateQueries({ queryKey: ['folder-structure'], refetchType: 'active' }),
         queryClient.invalidateQueries({ queryKey: ['search'], refetchType: 'active' }),
+        // Force refetch the browse query to get the new file immediately
+        queryClient.refetchQueries({ queryKey: ['files', 'browse'], type: 'active' }),
       ]);
     },
   });
@@ -351,15 +353,17 @@ export function useFileBrowser() {
     }
   }, [renameFileMutation, clearSelection, setError]);
 
-  const uploadFile = useCallback(async (file: File, onProgress?: (progress: number) => void) => {
+  const uploadFile = useCallback(async (file: File, onProgress?: (progress: number) => void): Promise<FileItem | undefined> => {
     try {
-      await uploadFileMutation.mutateAsync({ 
+      const result = await uploadFileMutation.mutateAsync({ 
         file, 
         folderPath: state.currentPath || '', 
         onProgress 
       });
+      return result;
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Failed to upload file');
+      throw error;
     }
   }, [uploadFileMutation, state.currentPath, setError]);
 

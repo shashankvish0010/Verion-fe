@@ -17,7 +17,7 @@ const HeroSection = () => {
           {/* Logo Section - Left Side */}
           <div className="flex-shrink-0">
             <img 
-              src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png"
+              src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/Verion11.png"
               alt="K3 Logo"
               className="w-96 h-96 object-contain"
             />

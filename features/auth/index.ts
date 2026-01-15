@@ -10,6 +10,8 @@ export type {
   TenantSignupCredentials,
   Tenant,
   TenantSignupResponse,
+  TenantSignupStatus,
+  TenantSignupStatusResponse,
 } from './calls';
 
 // Re-export query keys

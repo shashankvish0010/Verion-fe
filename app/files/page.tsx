@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useFileBrowser } from '@/features/file-browser/fileBrowserHooks';
 import { useIsAuthenticated } from '@/features/auth/hooks';
 import { fileBrowserApi } from '@/features/file-browser/fileBrowserApi';
@@ -10,6 +11,10 @@ import FileList from '@/components/FileBrowser/FileList';
 import SearchAndFilters from '@/components/FileBrowser/SearchAndFilters';
 import Pagination from '@/components/FileBrowser/Pagination';
 import DocumentPreview from '@/components/DocumentPreview';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { documentCalls } from '@/features/documents/calls';
+import { storeDocIdMapping, getDocIdMappings, removeDocIdMapping } from '@/shared/utils/docIdStorage';
+import ProcessingFilesList from '@/components/ProcessingFilesList';
 import { 
   Upload, 
   Download, 
@@ -26,10 +31,23 @@ import {
 } from 'lucide-react';
 
 export default function FilesPage() {
+  const queryClient = useQueryClient();
+  
   // State for upload progress
   const [isUploading, setIsUploading] = useState(false);
   const [deletingFiles, setDeletingFiles] = useState<Set<string>>(new Set());
   const [movingFiles, setMovingFiles] = useState<Set<string>>(new Set());
+  // Track upload progress: { objectKey: { docId, progress, status, error? } }
+  const [uploadProgress, setUploadProgress] = useState<Record<string, {
+    docId: string;
+    progress: number;
+    status: 'initializing' | 'processing' | 'completed';
+    error?: string;
+  }>>({});
+  // State for delete confirmation dialog
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [fileToDelete, setFileToDelete] = useState<FileItem | null>(null);
+  const [isDeletingDocument, setIsDeletingDocument] = useState(false);
   const [previewState, setPreviewState] = useState<{
     open: boolean;
     s3Key: string | null;
@@ -79,6 +97,49 @@ export default function FilesPage() {
     renameFile,
     uploadFile,
   } = useFileBrowser();
+
+  // Merge uploaded files (from uploadProgress) with currentItems to show them immediately
+  // Also enrich currentItems with docIds from localStorage
+  const itemsWithUploads = useMemo(() => {
+    const itemsMap = new Map<string, FileItem>();
+    const storedMappings = getDocIdMappings();
+    
+    // Add all current items and enrich with docIds from storage
+    currentItems.forEach(item => {
+      const enrichedItem = { ...item };
+      // If item doesn't have docId but we have it in storage, add it
+      if (!enrichedItem.docId && storedMappings[item.objectKey]) {
+        enrichedItem.docId = storedMappings[item.objectKey].docId;
+      }
+      itemsMap.set(item.objectKey, enrichedItem);
+    });
+    
+    // Add files from uploadProgress that aren't in currentItems yet
+    Object.entries(uploadProgress).forEach(([objectKey, progress]) => {
+      if (!itemsMap.has(objectKey) && progress.docId) {
+        // Create a temporary FileItem for the uploaded file
+        const pathParts = objectKey.split('/');
+        const fileName = pathParts[pathParts.length - 1];
+        const folderPath = pathParts.slice(0, -1).join('/') + (pathParts.length > 1 ? '/' : '');
+        
+        itemsMap.set(objectKey, {
+          id: objectKey,
+          name: fileName,
+          objectKey: objectKey,
+          folderPath: folderPath,
+          parentPath: folderPath ? folderPath.split('/').slice(0, -2).join('/') + '/' : null,
+          isFolder: false,
+          size: 0, // Unknown size until file appears in browse
+          contentType: 'application/octet-stream',
+          lastModified: new Date(),
+          status: 'processing',
+          docId: progress.docId,
+        });
+      }
+    });
+    
+    return Array.from(itemsMap.values());
+  }, [currentItems, uploadProgress]);
 
   const openPreview = useCallback((item: FileItem) => {
     setPreviewState({
@@ -140,18 +201,195 @@ export default function FilesPage() {
       if (file) {
         setIsUploading(true);
         try {
-          await uploadFile(file);
-          // File upload mutation already invalidates queries
-          // No need to call refresh() as the invalidated queries will refetch automatically
+          // Track upload start
+          const tempObjectKey = `${state.currentPath || ''}${file.name}`;
+          setUploadProgress(prev => ({
+            ...prev,
+            [tempObjectKey]: {
+              docId: '',
+              progress: 0,
+              status: 'initializing'
+            }
+          }));
+
+          const result = await uploadFile(file);
+          
+          if (!result) {
+            setUploadProgress(prev => {
+              const newState = { ...prev };
+              delete newState[tempObjectKey];
+              return newState;
+            });
+            return;
+          }
+          
+          const docId = (result as any)?.docId;
+          const objectKey = result.objectKey || tempObjectKey;
+          
+          if (docId) {
+            // Store docId mapping in localStorage for persistence across navigation
+            storeDocIdMapping(objectKey, docId);
+            
+            // Update with actual objectKey and docId
+            setUploadProgress(prev => {
+              const newState = { ...prev };
+              // Remove temp key if different
+              if (tempObjectKey !== objectKey && newState[tempObjectKey]) {
+                delete newState[tempObjectKey];
+              }
+              // Add/update with actual objectKey
+              return {
+                ...newState,
+                [objectKey]: {
+                  docId: docId,
+                  progress: 20, // S3 upload complete
+                  status: 'processing'
+                }
+              };
+            });
+          } else {
+            // If no docId, remove from tracking
+            setUploadProgress(prev => {
+              const newState = { ...prev };
+              delete newState[tempObjectKey];
+              if (objectKey !== tempObjectKey) {
+                delete newState[objectKey];
+              }
+              return newState;
+            });
+          }
         } catch (error) {
           console.error('Failed to upload file:', error);
+          const tempObjectKey = `${state.currentPath || ''}${file.name}`;
+          setUploadProgress(prev => ({
+            ...prev,
+            [tempObjectKey]: {
+              docId: '',
+              progress: 0,
+              status: 'processing',
+              error: error instanceof Error ? error.message : 'Upload failed'
+            }
+          }));
         } finally {
           setIsUploading(false);
         }
       }
     };
     input.click();
-  }, [uploadFile]);
+  }, [uploadFile, state.currentPath]);
+
+  // Automatically start polling for files with docId
+  // This matches files from browse API with stored docId mappings
+  useEffect(() => {
+    const storedMappings = getDocIdMappings();
+    console.log('🔍 Checking for files with docIds:', {
+      itemsCount: itemsWithUploads.length,
+      storedMappingsCount: Object.keys(storedMappings).length,
+      storedMappings
+    });
+    
+    itemsWithUploads.forEach((item) => {
+      if (!item.isFolder && !uploadProgress[item.objectKey]) {
+        // Check if file has docId in metadata OR in stored mappings
+        const docId = item.docId || storedMappings[item.objectKey]?.docId;
+        
+        if (docId) {
+          console.log('✅ Found file with docId, starting tracking:', {
+            fileName: item.name,
+            objectKey: item.objectKey,
+            docId: docId,
+            source: item.docId ? 'metadata' : 'localStorage'
+          });
+          
+          // If docId came from stored mapping, also update the item
+          if (!item.docId && storedMappings[item.objectKey]) {
+            (item as any).docId = docId;
+          }
+          
+          // Start tracking
+          setUploadProgress(prev => ({
+            ...prev,
+            [item.objectKey]: {
+              docId: docId,
+              progress: 0,
+              status: 'processing'
+            }
+          }));
+        }
+      }
+    });
+  }, [itemsWithUploads, uploadProgress]);
+
+  // Handle document deletion confirmation
+  const handleConfirmDelete = useCallback(async () => {
+    if (!fileToDelete) return;
+
+    const item = fileToDelete;
+    setIsDeletingDocument(true);
+    setDeletingFiles(prev => new Set(prev).add(item.id));
+
+    try {
+      // For files (not folders), use the new document delete API
+      if (!item.isFolder) {
+        const deleteRequest: { docId?: string; objectKey?: string } = {};
+        
+        // Use docId if available, otherwise use objectKey
+        if (item.docId) {
+          deleteRequest.docId = item.docId;
+        }
+        if (item.objectKey) {
+          deleteRequest.objectKey = item.objectKey;
+        }
+
+        // At least one must be present
+        if (!deleteRequest.docId && !deleteRequest.objectKey) {
+          throw new Error('Cannot delete: file has no docId or objectKey');
+        }
+
+        const deleteResponse = await documentCalls.deleteDocument(deleteRequest);
+        
+        // Only invalidate queries if deletion was successful
+        if (deleteResponse.success) {
+          // Invalidate queries to refresh the file list
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['files'], refetchType: 'active' }),
+            queryClient.invalidateQueries({ queryKey: ['browse'], refetchType: 'active' }),
+            queryClient.invalidateQueries({ queryKey: ['folder-structure'], refetchType: 'active' }),
+            queryClient.invalidateQueries({ queryKey: ['search'], refetchType: 'active' }),
+          ]);
+        } else {
+          throw new Error(deleteResponse.message || 'Failed to delete document');
+        }
+      } else {
+        // For folders, use the existing file browser delete (which already invalidates queries)
+        const key = item.folderPath || item.objectKey;
+        const normalizedKey = !key.endsWith('/') ? key + '/' : key;
+        await deleteFile(normalizedKey);
+      }
+
+      // Remove from upload progress if tracking
+      if (item.objectKey && uploadProgress[item.objectKey]) {
+        setUploadProgress(prev => {
+          const newState = { ...prev };
+          delete newState[item.objectKey];
+          return newState;
+        });
+      }
+    } catch (error) {
+      console.error('Failed to delete file:', error);
+      alert(error instanceof Error ? error.message : 'Failed to delete file');
+    } finally {
+      setIsDeletingDocument(false);
+      setDeletingFiles(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(item.id);
+        return newSet;
+      });
+      setFileToDelete(null);
+      setDeleteConfirmOpen(false);
+    }
+  }, [fileToDelete, deleteFile, uploadProgress, queryClient]);
+
 
   const [draggedItem, setDraggedItem] = useState<FileItem | null>(null);
 
@@ -418,6 +656,27 @@ export default function FilesPage() {
             </div>
           )}
 
+          {/* Processing Files Section */}
+          <ProcessingFilesList
+            uploadProgress={uploadProgress}
+            onFileClick={(objectKey) => {
+              // Navigate to the file's folder if possible
+              const pathParts = objectKey.split('/');
+              if (pathParts.length > 1) {
+                const folderPath = pathParts.slice(0, -1).join('/') + '/';
+                navigateToFolder(folderPath);
+              }
+            }}
+            onComplete={(objectKey) => {
+              // Remove from uploadProgress state if exists
+              setUploadProgress(prev => {
+                const newState = { ...prev };
+                delete newState[objectKey];
+                return newState;
+              });
+            }}
+          />
+
           {/* Item count display with inline pagination */}
           {!state.searchQuery && totalItems > 0 && (
             <div className="px-6 py-3 border-b border-border bg-background flex items-center justify-between">
@@ -469,11 +728,35 @@ export default function FilesPage() {
           )}
 
           <FileList
-            items={currentItems}
+            items={itemsWithUploads}
             loading={isLoading}
             deletingFiles={deletingFiles}
             movingFiles={movingFiles}
             viewMode={state.viewMode}
+            uploadProgress={uploadProgress}
+            onUploadProgressUpdate={(objectKey, progress, status) => {
+              console.log('📈 Progress update received:', { objectKey, progress, status });
+              setUploadProgress(prev => ({
+                ...prev,
+                [objectKey]: {
+                  ...prev[objectKey],
+                  progress,
+                  status
+                }
+              }));
+            }}
+            onUploadComplete={(objectKey) => {
+              // Remove from progress tracking and localStorage after completion
+              setTimeout(() => {
+                setUploadProgress(prev => {
+                  const newState = { ...prev };
+                  delete newState[objectKey];
+                  return newState;
+                });
+                // Remove from persistent storage
+                removeDocIdMapping(objectKey);
+              }, 2000);
+            }}
             onItemClick={handleItemClick}
             onItemSelect={handleItemSelect}
             onItemDoubleClick={handleItemDoubleClick}
@@ -482,23 +765,10 @@ export default function FilesPage() {
             sortOrder={state.sortOrder}
             onSort={setSortBy}
             onPreview={openPreview}
-            onDelete={async (item) => {
-              const key = item.isFolder ? (item.folderPath || item.objectKey) : item.objectKey;
-              const normalizedKey = item.isFolder && !key.endsWith('/') ? key + '/' : key;
-              
-              setDeletingFiles(prev => new Set(prev).add(item.id));
-              try {
-                await deleteFile(normalizedKey);
-                // File will be removed from UI via query invalidation
-              } catch (error) {
-                console.error('Failed to delete file:', error);
-              } finally {
-                setDeletingFiles(prev => {
-                  const newSet = new Set(prev);
-                  newSet.delete(item.id);
-                  return newSet;
-                });
-              }
+            onDelete={(item) => {
+              // Show confirmation dialog
+              setFileToDelete(item);
+              setDeleteConfirmOpen(true);
             }}
             onMove={async (item) => {
               const targetPath = prompt('Enter target folder path:');
@@ -549,6 +819,26 @@ export default function FilesPage() {
         s3Key={previewState.s3Key ?? undefined}
         s3Url={previewState.s3Url ?? undefined}
         fileName={previewState.fileName ?? undefined}
+      />
+
+      {/* Delete Confirmation Dialog */}
+      <ConfirmationDialog
+        isOpen={deleteConfirmOpen}
+        onClose={() => {
+          setDeleteConfirmOpen(false);
+          setFileToDelete(null);
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Delete Document"
+        description={
+          fileToDelete
+            ? `Are you sure you want to delete "${fileToDelete.name}"? This will permanently delete the document it. This action cannot be undone.`
+            : 'Are you sure you want to delete this document?'
+        }
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="destructive"
+        isLoading={isDeletingDocument}
       />
     </div>
   );

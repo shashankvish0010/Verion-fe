@@ -46,8 +46,37 @@ export const useLogin = () => {
     },
     onError: (error: any) => {
       // Extract error message from response
-      const errorMessage = error?.response?.data?.message || error?.message || 'Login failed. Please try again.';
-      console.error('Login error:', error);
+      let errorMessage = 'Login failed. Please try again.';
+      
+      if (error?.response) {
+        // Server responded with error
+        errorMessage = error.response.data?.message || error.message || errorMessage;
+      } else if (error?.message) {
+        // Network error or custom error message
+        errorMessage = error.message;
+      } else if (error?.code === 'ECONNABORTED') {
+        // Timeout error
+        errorMessage = 'Request timed out. Please check your connection and try again.';
+      } else if (error?.code === 'ERR_NETWORK' || error?.message?.includes('Network Error')) {
+        // Network error
+        const baseURL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+        errorMessage = `Cannot connect to server at ${baseURL}. Please ensure the API server is running.`;
+      }
+      
+      // Better error logging - extract serializable information
+      const errorInfo = {
+        message: errorMessage,
+        errorMessage: error?.message,
+        errorCode: error?.code,
+        status: error?.response?.status,
+        statusText: error?.response?.statusText,
+        responseData: error?.response?.data,
+        requestUrl: error?.config?.url,
+        requestMethod: error?.config?.method,
+        baseURL: error?.config?.baseURL,
+      };
+      
+      console.error('Login error:', errorInfo);
       
       // Show error toast
       toast.error(errorMessage);
@@ -55,31 +84,31 @@ export const useLogin = () => {
   });
 };
 
-// Tenant signup mutation
+// Hook to poll tenant signup status
+export const useTenantSignupStatus = (jobId: string | null, enabled: boolean = true) => {
+  return useQuery({
+    queryKey: [...authKeys.all, 'tenant-signup-status', jobId || ''],
+    queryFn: () => authCalls.getTenantSignupStatus(jobId!),
+    enabled: enabled && !!jobId,
+    refetchInterval: (query) => {
+      const data = query.state.data as any;
+      const status = data?.data?.status;
+      // Stop polling if completed or failed
+      return status === 'completed' || status === 'failed' ? false : 2000; // Poll every 2 seconds
+    },
+    staleTime: 0,
+    retry: 2,
+  });
+};
+
+// Tenant signup mutation (returns jobId)
 export const useTenantSignup = () => {
   const queryClient = useQueryClient();
-  const router = useRouter();
 
   return useMutation({
     mutationFn: authCalls.tenantSignup,
-    onSuccess: (data) => {
-      // Store token and tenant data
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('token', data.data.token);
-        localStorage.setItem('tenant', JSON.stringify(data.data.tenant));
-      }
-      
-      // Update auth state
-      queryClient.invalidateQueries({ queryKey: authKeys.user() });
-      
-      // Show success message
-      toast.success('Tenant registered successfully!');
-      
-      // Redirect to dashboard
-      router.push('/dashboard');
-    },
     onError: (error: any) => {
-      const errorMessage = error?.response?.data?.message || error?.message || 'Failed to register tenant. Please try again.';
+      const errorMessage = error?.response?.data?.message || error?.message || 'Failed to start tenant registration. Please try again.';
       console.error('Tenant signup error:', error);
       toast.error(errorMessage);
     },
@@ -110,8 +139,22 @@ export const useSignup = () => {
       router.push('/dashboard');
     },
     onError: (error: any) => {
-      const errorMessage = error?.response?.data?.message || error?.message || 'Failed to create account. Please try again.';
-      console.error('Signup error:', error);
+      console.error('Signup error details:', {
+        status: error?.response?.status,
+        statusText: error?.response?.statusText,
+        data: error?.response?.data,
+        message: error?.message,
+      });
+      
+      // Extract error message from various possible locations
+      const errorMessage = 
+        error?.response?.data?.message || 
+        error?.response?.data?.error || 
+        error?.response?.data?.detail ||
+        (error?.response?.status === 500 ? 'Server error. Please check if the tenant ID is valid and try again.' : null) ||
+        error?.message || 
+        'Failed to create account. Please try again.';
+      
       toast.error(errorMessage);
     },
   });

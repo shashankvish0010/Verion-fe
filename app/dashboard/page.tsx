@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useRef, useEffect, Suspense } from 'react'
+import { useState, useRef, useEffect, useCallback, Suspense } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useLogout, useCurrentUser } from '@/features/auth'
+import { useLogout } from '@/features/auth'
 import { 
   useSessionMessages,
   useChatSessions,
@@ -31,7 +31,9 @@ import {
   ChevronLeft,
   Eye,
   ExternalLink,
-  Download
+  Download,
+  Copy,
+  Check
 } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { 
@@ -48,11 +50,43 @@ import { fileBrowserApi } from '@/features/file-browser/fileBrowserApi'
 import { FileItem } from '@/features/file-browser/types'
 import DocumentPreview from '@/components/DocumentPreview'
 import { ChainOfThought } from '@/components/ChainOfThought'
+import FileUploadProgressWithPolling from '@/components/FileUploadProgressWithPolling'
 
 function DashboardPage() {
   const { logout } = useLogout()
-  const { data: userData, isLoading: isLoadingUser } = useCurrentUser()
   const [showChatHistory, setShowChatHistory] = useState(false)
+  const [copiedTenantId, setCopiedTenantId] = useState(false)
+  
+  // Get user and tenant data - memoized to avoid unnecessary re-renders
+  const [user, setUser] = useState<any>(null)
+  const [tenant, setTenant] = useState<any>(null)
+  
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const storedUser = localStorage.getItem('user')
+        const storedTenant = localStorage.getItem('tenant')
+        setUser(storedUser ? JSON.parse(storedUser) : null)
+        setTenant(storedTenant ? JSON.parse(storedTenant) : null)
+      } catch (err) {
+        console.error('Error parsing stored user/tenant data:', err)
+      }
+    }
+  }, [])
+  
+  const tenantId = tenant?.id || user?.tenantId || user?.tenant?.id
+  
+  const handleCopyTenantId = useCallback(async () => {
+    if (tenantId) {
+      try {
+        await navigator.clipboard.writeText(tenantId)
+        setCopiedTenantId(true)
+        setTimeout(() => setCopiedTenantId(false), 2000)
+      } catch (err) {
+        console.error('Failed to copy:', err)
+      }
+    }
+  }, [tenantId])
   // Initialize sessionId as null to avoid hydration mismatch (will be set in useEffect)
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -63,6 +97,13 @@ function DashboardPage() {
   const [prompt, setPrompt] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [attachedFiles, setAttachedFiles] = useState<File[]>([])
+  // Track upload progress per file: { fileName: { docId, progress, status, error? } }
+  const [uploadProgress, setUploadProgress] = useState<Record<string, {
+    docId: string;
+    progress: number;
+    status: 'initializing' | 'processing' | 'completed';
+    error?: string;
+  }>>({})
   const [isSourcesCollapsed, setIsSourcesCollapsed] = useState(false)
   const [hasAutoClosedSidebar, setHasAutoClosedSidebar] = useState(false)
   const router = useRouter()
@@ -75,6 +116,8 @@ function DashboardPage() {
     s3Url?: string;
     fileName?: string;
     docId?: string;
+    topSnippets?: DocumentSnippet[];
+    pageNumbers?: number[];
   }>({
     open: false,
   })
@@ -348,15 +391,12 @@ function DashboardPage() {
 
   // Generate fresh presigned URL for document viewing
   const generateViewUrl = async (s3Key?: string, fileName?: string, docId?: string) => {
-    if (typeof window === 'undefined') return null;
     try {
-      const token = localStorage.getItem('token');
-      if (!token) return null;
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/v1/documents/download-url`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
+          'Authorization': `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({ s3Key, fileName, docId }),
       })
@@ -408,6 +448,9 @@ function DashboardPage() {
     const s3Url = source?.s3_url || source?.s3Url
     const fileName = source?.original_file_name || source?.fileName || source?.name || 'document'
     const docId = source?.doc_id
+    // Extract topSnippets and pageNumbers from DocumentMatch if available
+    const topSnippets = source?.topSnippets || []
+    const pageNumbers = source?.pageNumbers || []
 
     if (!s3Key && !s3Url) {
       alert('Document key not available for preview')
@@ -420,6 +463,8 @@ function DashboardPage() {
       s3Url,
       fileName,
       docId,
+      topSnippets,
+      pageNumbers,
     })
   }
   const sendMessage = useSessionSendMessage()
@@ -613,13 +658,50 @@ function DashboardPage() {
       setIsUploadingDoc(true)
       const uploadedDocuments = []
 
+      // Initialize progress tracking for all files
+      const initialProgress: typeof uploadProgress = {}
+      fileArray.forEach(file => {
+        initialProgress[file.name] = {
+          docId: '',
+          progress: 0,
+          status: 'initializing'
+        }
+      })
+      setUploadProgress(initialProgress)
+
       // Upload and process each file for chat search
       for (const file of fileArray) {
         try {
+          // Update progress to show upload starting
+          setUploadProgress(prev => ({
+            ...prev,
+            [file.name]: {
+              ...prev[file.name],
+              progress: 5,
+              status: 'processing'
+            }
+          }))
+
           const uploadData = await documentCalls.uploadAndProcess(file)
           
           if (uploadData.success && uploadData.data) {
             const { docId, s3Key, fileName } = uploadData.data
+            
+            // Store docId mapping for files page (s3Key is the objectKey)
+            if (s3Key && docId) {
+              const { storeDocIdMapping } = require('@/shared/utils/docIdStorage');
+              storeDocIdMapping(s3Key, docId);
+            }
+            
+            // Update progress with docId to start polling
+            setUploadProgress(prev => ({
+              ...prev,
+              [file.name]: {
+                docId: docId,
+                progress: 20, // S3 upload complete
+                status: 'processing'
+              }
+            }))
             
             uploadedDocuments.push({
               docId: docId,
@@ -630,7 +712,15 @@ function DashboardPage() {
         } catch (uploadError: any) {
           console.error('Failed to upload file:', file.name, uploadError)
           const errorMsg = uploadError?.response?.data?.message || uploadError?.message || 'Upload failed'
-          alert(`Failed to upload ${file.name}: ${errorMsg}`)
+          setUploadProgress(prev => ({
+            ...prev,
+            [file.name]: {
+              ...prev[file.name],
+              progress: 0,
+              status: 'processing',
+              error: errorMsg
+            }
+          }))
         }
       }
 
@@ -657,6 +747,7 @@ function DashboardPage() {
       if (fileInputRef.current) {
         fileInputRef.current.value = ''
       }
+      // Note: uploadProgress will be cleaned up automatically when files complete
     }
   }
 
@@ -688,11 +779,31 @@ function DashboardPage() {
     <div className="h-screen flex flex-col bg-background overflow-hidden relative">
       {/* Top Navbar - Full Width */}
       <div className="w-full border-b border-border bg-background flex items-center justify-between px-6 py-4">
-        <h1 className="text-lg font-semibold text-foreground">
-          {isLoadingUser ? 'Loading...' : (userData?.user?.tenant?.name || 'Loading...')}
-        </h1>
+        <h1 className="text-lg font-semibold text-foreground">Verion</h1>
         
         <div className="flex items-center gap-2">
+          {/* Tenant ID Clipboard - Show if user role is tenant */}
+          {user?.role === 'tenant' && tenantId && (
+            <Button 
+              variant="glass" 
+              size="sm" 
+              onClick={handleCopyTenantId}
+              className="gap-2 text-xs font-semibold"
+              title="Copy Tenant ID"
+            >
+              {copiedTenantId ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  <span className="hidden sm:inline">Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" />
+                  <span className="hidden sm:inline">Copy Tenant ID: {tenantId.slice(0, 8)}...</span>
+                </>
+              )}
+            </Button>
+          )}
           <Button 
             variant="glass" 
             size="sm" 
@@ -700,13 +811,13 @@ function DashboardPage() {
             className="gap-2"
           >
             <History className="h-4 w-4" />
-            Chat history
+            <span className="hidden sm:inline">Chat history</span>
           </Button>
-        <Button variant="glass" size="sm" onClick={logout} className="gap-2">
-          <LogOut className="h-4 w-4" />
-          Logout
-        </Button>
-      </div>
+          <Button variant="glass" size="sm" onClick={logout} className="gap-2">
+            <LogOut className="h-4 w-4" />
+            <span className="hidden sm:inline">Logout</span>
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-1 overflow-hidden min-w-0">
@@ -1077,6 +1188,53 @@ function DashboardPage() {
               )}
             </div>
             
+            {/* Upload Progress Display */}
+            {Object.keys(uploadProgress).length > 0 && (
+              <div className="border-t border-border bg-muted/30 px-4 py-3 space-y-2">
+                <div className="max-w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl mx-auto">
+                  <p className="text-xs font-medium text-muted-foreground mb-2">Uploading files...</p>
+                  {Object.entries(uploadProgress).map(([fileName, progressData]) => (
+                    <FileUploadProgressWithPolling
+                      key={fileName}
+                      fileName={fileName}
+                      docId={progressData.docId}
+                      initialProgress={progressData.progress}
+                      initialStatus={progressData.status}
+                      error={progressData.error}
+                      onProgressUpdate={(progress, status) => {
+                        setUploadProgress(prev => ({
+                          ...prev,
+                          [fileName]: {
+                            ...prev[fileName],
+                            progress,
+                            status
+                          }
+                        }))
+                      }}
+                      onComplete={() => {
+                        // Remove from progress tracking after 3 seconds
+                        setTimeout(() => {
+                          setUploadProgress(prev => {
+                            const newState = { ...prev }
+                            const progressData = prev[fileName]
+                            // Remove from localStorage if we have s3Key
+                            if (progressData?.docId) {
+                              // Try to find s3Key from uploadedDocuments or use fileName as fallback
+                              const { removeDocIdMapping } = require('@/shared/utils/docIdStorage');
+                              // Note: Dashboard uses fileName as key, but we need objectKey
+                              // This will be handled when file appears in files page with actual objectKey
+                            }
+                            delete newState[fileName]
+                            return newState
+                          })
+                        }, 3000)
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Attached Documents Display - ChatGPT Style */}
             {attachedDocuments.length > 0 && (
               <div className="border-t border-border bg-muted/30 px-4 py-3">
@@ -1349,6 +1507,8 @@ function DashboardPage() {
       s3Url={previewState.s3Url}
       fileName={previewState.fileName}
       docId={previewState.docId}
+      topSnippets={previewState.topSnippets}
+      pageNumbers={previewState.pageNumbers}
     />
       </div>
     </div>

@@ -32,7 +32,7 @@ export default function RootLayout({
           <div className="flex min-h-screen">
             {/* Global Icon Sidebar */}
             {showSidebar && (
-              <div className="w-16 flex-shrink-0 border-r border-border/30 relative">
+              <div className="w-16 flex-shrink-0 border-r border-border/30 relative bg-background">
                 <IconSidebar />
               </div>
             )}

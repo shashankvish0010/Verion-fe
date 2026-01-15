@@ -21,34 +21,35 @@ export default function SignupPage() {
       return
     }
     try {
-      await signup.mutateAsync({ firstName, lastName, email, password, tenantId: tenantId.trim(), role: 'client' })
+      await signup.mutateAsync({ firstName, lastName, email, password, tenantId: tenantId.trim(), role: 'employee' })
     } catch (error) {
       // Error is already handled by the hook with toast
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center py-8 px-4" style={{ backgroundColor: 'var(--background)' }}>
+    <div className="min-h-screen flex items-center justify-center py-8 px-4 sm:py-12" style={{ backgroundColor: 'var(--background)' }}>
       <div className="w-full max-w-md">
-        <div className="space-y-8">
+        <div className="space-y-6 sm:space-y-8">
           {/* Logo Section */}
           <div className="text-center">
-            <div className="mx-auto w-32 h-32 mb-6 flex items-center justify-center">
+            <div className="mx-auto w-24 h-24 sm:w-32 sm:h-32 mb-4 sm:mb-6 flex items-center justify-center">
               <img
-                src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/verionlogo.png"
-                alt="K3 Law Firm Logo"
+                src="https://cyxwxaarn5kupmub.public.blob.vercel-storage.com/Verion11.png"
+                alt="Verion Logo"
                 className="w-full h-full object-contain"
+                loading="eager"
               />
             </div>
-            <h1 className="text-2xl font-semibold mb-2" style={{ color: 'var(--foreground)' }}>Join Our Platform</h1>
-            <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>Create your account to get started</p>
+            <h1 className="text-xl sm:text-2xl font-semibold mb-2" style={{ color: 'var(--foreground)' }}>Join Our Platform</h1>
+            <p className="text-xs sm:text-sm" style={{ color: 'var(--muted-foreground)' }}>Create your account to get started</p>
           </div>
 
           {/* Signup Form */}
-          <div className="rounded-lg shadow-lg border p-6" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
-            <div className="space-y-1 pb-4">
-              <h2 className="text-xl text-center font-semibold" style={{ color: 'var(--foreground)' }}>Create Account</h2>
-              <p className="text-center text-sm" style={{ color: 'var(--muted-foreground)' }}>
+          <div className="rounded-lg shadow-lg border p-5 sm:p-6" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
+            <div className="space-y-1 pb-4 sm:pb-6">
+              <h2 className="text-lg sm:text-xl text-center font-semibold" style={{ color: 'var(--foreground)' }}>Create Account</h2>
+              <p className="text-center text-xs sm:text-sm" style={{ color: 'var(--muted-foreground)' }}>
                 Fill in your details to get started
               </p>
             </div>
@@ -68,9 +69,9 @@ export default function SignupPage() {
             )}
 
             <div>
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
                 <div className="space-y-2">
-                  <label htmlFor="firstName" className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>
+                  <label htmlFor="firstName" className="text-sm font-medium block" style={{ color: 'var(--foreground)' }}>
                     First Name *
                   </label>
                   <input
@@ -79,18 +80,20 @@ export default function SignupPage() {
                     placeholder="Enter your first name"
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200"
+                    className="w-full px-3 py-2.5 rounded-md border focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all duration-200 text-sm sm:text-base"
                     style={{ 
                       backgroundColor: 'var(--input)', 
                       borderColor: 'var(--border)', 
                       color: 'var(--foreground)'
                     }}
                     required
+                    autoComplete="given-name"
+                    aria-required="true"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label htmlFor="lastName" className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>
+                  <label htmlFor="lastName" className="text-sm font-medium block" style={{ color: 'var(--foreground)' }}>
                     Last Name *
                   </label>
                   <input
@@ -99,18 +102,20 @@ export default function SignupPage() {
                     placeholder="Enter your last name"
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200"
+                    className="w-full px-3 py-2.5 rounded-md border focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all duration-200 text-sm sm:text-base"
                     style={{ 
                       backgroundColor: 'var(--input)', 
                       borderColor: 'var(--border)', 
                       color: 'var(--foreground)'
                     }}
                     required
+                    autoComplete="family-name"
+                    aria-required="true"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label htmlFor="email" className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>
+                  <label htmlFor="email" className="text-sm font-medium block" style={{ color: 'var(--foreground)' }}>
                     Email Address *
                   </label>
                   <input
@@ -119,18 +124,20 @@ export default function SignupPage() {
                     placeholder="Enter your email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3 py-2 rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200"
+                    className="w-full px-3 py-2.5 rounded-md border focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all duration-200 text-sm sm:text-base"
                     style={{ 
                       backgroundColor: 'var(--input)', 
                       borderColor: 'var(--border)', 
                       color: 'var(--foreground)'
                     }}
                     required
+                    autoComplete="email"
+                    aria-required="true"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label htmlFor="tenantId" className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>
+                  <label htmlFor="tenantId" className="text-sm font-medium block" style={{ color: 'var(--foreground)' }}>
                     Tenant ID *
                   </label>
                   <input
@@ -139,18 +146,20 @@ export default function SignupPage() {
                     placeholder="Enter your tenant ID"
                     value={tenantId}
                     onChange={(e) => setTenantId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200"
+                    className="w-full px-3 py-2.5 rounded-md border focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all duration-200 text-sm sm:text-base"
                     style={{ 
                       backgroundColor: 'var(--input)', 
                       borderColor: 'var(--border)', 
                       color: 'var(--foreground)'
                     }}
                     required
+                    autoComplete="off"
+                    aria-required="true"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label htmlFor="password" className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>
+                  <label htmlFor="password" className="text-sm font-medium block" style={{ color: 'var(--foreground)' }}>
                     Password *
                   </label>
                   <div className="relative">
@@ -160,19 +169,22 @@ export default function SignupPage() {
                       placeholder="Enter your password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full px-3 py-2 pr-10 rounded-md border focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all duration-200"
+                      className="w-full px-3 py-2.5 pr-10 rounded-md border focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all duration-200 text-sm sm:text-base"
                       style={{ 
                         backgroundColor: 'var(--input)', 
                         borderColor: 'var(--border)', 
                         color: 'var(--foreground)'
                       }}
                       required
+                      autoComplete="new-password"
+                      aria-required="true"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 transition-colors"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 transition-colors hover:opacity-70 focus:outline-none focus:ring-2 focus:ring-primary/30 rounded"
                       style={{ color: 'var(--muted-foreground)' }}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -182,7 +194,7 @@ export default function SignupPage() {
                 <button
                   type="submit"
                   disabled={signup.isPending}
-                  className="w-full disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-semibold py-3 rounded-md shadow-lg hover:shadow-xl hover:scale-[1.02] active:scale-[0.98]"
+                  className="w-full disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-semibold py-3 rounded-md shadow-lg hover:shadow-xl hover:scale-[1.01] active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm sm:text-base"
                   style={{ 
                     backgroundColor: 'hsl(var(--primary))', 
                     color: 'hsl(var(--primary-foreground))',
@@ -192,16 +204,16 @@ export default function SignupPage() {
                 </button>
               </form>
 
-              <div className="mt-6 text-center space-y-2">
-                <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
+              <div className="mt-6 text-center space-y-2 sm:space-y-3">
+                <p className="text-xs sm:text-sm" style={{ color: 'var(--muted-foreground)' }}>
                   Already have an account?{" "}
-                  <Link href="/login" className="transition-colors font-medium" style={{ color: 'var(--primary)' }}>
+                  <Link href="/login" className="transition-colors font-medium hover:underline focus:outline-none focus:ring-2 focus:ring-primary/30 rounded" style={{ color: 'var(--primary)' }}>
                     Sign in
                   </Link>
                 </p>
-                <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
+                <p className="text-xs sm:text-sm" style={{ color: 'var(--muted-foreground)' }}>
                   Register your firm instead?{" "}
-                  <Link href="/tenant-signup" className="transition-colors font-medium" style={{ color: 'var(--primary)' }}>
+                  <Link href="/tenant-signup" className="transition-colors font-medium hover:underline focus:outline-none focus:ring-2 focus:ring-primary/30 rounded" style={{ color: 'var(--primary)' }}>
                     Tenant Signup
                   </Link>
                 </p>

@@ -132,11 +132,13 @@ export default function ChatMessages({
     s3Url?: string;
     fileName?: string;
     docId?: string;
+    topSnippets?: DocumentSnippet[];
+    pageNumbers?: number[];
   }>({
     open: false,
   });
 
-  const handlePreview = (s3Url: string, fileName: string, docId?: string) => {
+  const handlePreview = (s3Url: string, fileName: string, docId?: string, match?: DocumentMatch) => {
     const s3Key = extractS3KeyFromUrl(s3Url);
     setPreviewState({
       open: true,
@@ -144,6 +146,8 @@ export default function ChatMessages({
       s3Url,
       fileName,
       docId,
+      topSnippets: match?.topSnippets || [],
+      pageNumbers: match?.pageNumbers || [],
     });
   };
 
@@ -269,7 +273,8 @@ export default function ChatMessages({
                                     onClick={() => handlePreview(
                                       s3Url,
                                       docName,
-                                      match.doc_id
+                                      match.doc_id,
+                                      match
                                     )}
                                     className="text-xs text-blue-600 hover:text-blue-800 hover:underline transition-colors flex items-center gap-1"
                                     title="Preview document"
@@ -397,6 +402,8 @@ export default function ChatMessages({
       s3Url={previewState.s3Url}
       fileName={previewState.fileName}
       docId={previewState.docId}
+      topSnippets={previewState.topSnippets}
+      pageNumbers={previewState.pageNumbers}
     />
     </>
   );
