@@ -212,12 +212,6 @@ export const documentCalls = {
     return response.data;
   },
 
-  // Delete document
-  deleteDocument: async (documentId: string): Promise<DeleteResponse> => {
-    const response = await apiClient.delete(API_ENDPOINTS.DOCUMENTS.DELETE(documentId));
-    return response.data;
-  },
-
   // Download document
   downloadDocument: async (documentId: string): Promise<Blob> => {
     const response = await apiClient.get(API_ENDPOINTS.DOCUMENTS.DOWNLOAD(documentId), {
