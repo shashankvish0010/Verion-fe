@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback, Suspense } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useLogout, useCurrentUser } from '@/features/auth'
+import { useLogout } from '@/features/auth'
 import { 
   useSessionMessages,
   useChatSessions,
@@ -57,101 +57,26 @@ function DashboardPage() {
   const [showChatHistory, setShowChatHistory] = useState(false)
   const [copiedTenantId, setCopiedTenantId] = useState(false)
   
-  // Get user and tenant data - memoized to avoid unnecessary re-renders
+  // Get user data from localStorage
   const [user, setUser] = useState<any>(null)
-  const [tenant, setTenant] = useState<any>(null)
-  
-  // Fetch fresh user data from API (includes tenant data if available)
-  const { data: currentUserData } = useCurrentUser()
   
   useEffect(() => {
     if (typeof window !== 'undefined') {
       try {
         const storedUser = localStorage.getItem('user')
-        const storedTenant = localStorage.getItem('tenant')
         const parsedUser = storedUser ? JSON.parse(storedUser) : null
-        const parsedTenant = storedTenant ? JSON.parse(storedTenant) : null
-        
         setUser(parsedUser)
-        
-        // If we have a stored tenant, use it
-        if (parsedTenant) {
-          setTenant(parsedTenant)
-        } else if (parsedUser) {
-          // If no stored tenant but we have user, try to extract from user object
-          if (parsedUser.tenant) {
-            localStorage.setItem('tenant', JSON.stringify(parsedUser.tenant))
-            setTenant(parsedUser.tenant)
-          } else if (parsedUser.tenantId) {
-            // Create minimal tenant object from tenantId
-            const minimalTenant = { id: parsedUser.tenantId }
-            localStorage.setItem('tenant', JSON.stringify(minimalTenant))
-            setTenant(minimalTenant)
-          }
-        }
       } catch (err) {
-        console.error('Error parsing stored user/tenant data:', err)
+        console.error('Error parsing stored user data:', err)
       }
     }
   }, [])
   
-  // Update user and tenant state when API data is fetched
-  useEffect(() => {
-    if (currentUserData?.user) {
-      const apiUser = currentUserData.user
-      setUser(apiUser)
-      
-      // Update localStorage with fresh user data
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('user', JSON.stringify(apiUser))
-        
-        // Extract and store tenant data if present
-        if (apiUser.tenant) {
-          localStorage.setItem('tenant', JSON.stringify(apiUser.tenant))
-          setTenant(apiUser.tenant)
-        } else if (apiUser.tenantId) {
-          // If we have tenantId but no tenant object, create a minimal tenant object
-          const minimalTenant = { id: apiUser.tenantId }
-          localStorage.setItem('tenant', JSON.stringify(minimalTenant))
-          setTenant(minimalTenant)
-        }
-      }
-    }
-  }, [currentUserData])
-  
-  // Also check localStorage user data for tenant info (fallback if API hasn't loaded yet)
-  useEffect(() => {
-    if (!tenant && user && typeof window !== 'undefined') {
-      // If we have user but no tenant, try to extract from user object
-      if (user.tenant) {
-        localStorage.setItem('tenant', JSON.stringify(user.tenant))
-        setTenant(user.tenant)
-      } else if (user.tenantId) {
-        // Create minimal tenant object from tenantId
-        const minimalTenant = { id: user.tenantId }
-        localStorage.setItem('tenant', JSON.stringify(minimalTenant))
-        setTenant(minimalTenant)
-      }
-    }
-  }, [user, tenant])
-  
-  // Extract tenantId from multiple possible sources
-  // Priority: tenant object > user.tenantId > user.tenant.id
-  const tenantId = tenant?.id || user?.tenantId || user?.tenant?.id
-  
-  // Debug logging (only in development)
-  useEffect(() => {
-    if (process.env.NODE_ENV === 'development') {
-      console.log('Dashboard tenant data:', {
-        userRole: user?.role,
-        tenantId,
-        hasTenant: !!tenant,
-        userTenantId: user?.tenantId,
-        userTenant: user?.tenant,
-        currentUserData: currentUserData?.user
-      })
-    }
-  }, [user, tenant, tenantId, currentUserData])
+  // Extract tenantId - for tenant role users, the tenantId is their own user.id
+  // For other roles, it's user.tenantId or user.tenant.id
+  const tenantId = user?.role === 'tenant' 
+    ? user?.id 
+    : (user?.tenantId || user?.tenant?.id)
   
   const handleCopyTenantId = useCallback(async () => {
     if (tenantId) {
