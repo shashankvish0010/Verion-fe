@@ -33,6 +33,11 @@ export const useLogin = () => {
       if (typeof window !== 'undefined') {
         localStorage.setItem('token', data.data.token);
         localStorage.setItem('user', JSON.stringify(data.data.user));
+        
+        // If user has tenant data, store it separately for easier access
+        if (data.data.user.tenant) {
+          localStorage.setItem('tenant', JSON.stringify(data.data.user.tenant));
+        }
       }
       
       // Update auth state
@@ -127,6 +132,11 @@ export const useSignup = () => {
       if (typeof window !== 'undefined') {
         localStorage.setItem('token', data.data.token);
         localStorage.setItem('user', JSON.stringify(data.data.user));
+        
+        // If user has tenant data, store it separately for easier access
+        if (data.data.user.tenant) {
+          localStorage.setItem('tenant', JSON.stringify(data.data.user.tenant));
+        }
       }
       
       // Update auth state
@@ -170,6 +180,7 @@ export const useLogout = () => {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+      localStorage.removeItem('tenant');
     }
     
     // Clear cached queries

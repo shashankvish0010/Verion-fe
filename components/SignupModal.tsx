@@ -50,6 +50,11 @@ export default function SignupModal({ onClose, onSwitchToLogin }: SignupModalPro
       localStorage.setItem('token', response.data.token)
       localStorage.setItem('user', JSON.stringify(response.data.user))
       
+      // If user has tenant data, store it separately for easier access
+      if (response.data.user?.tenant) {
+        localStorage.setItem('tenant', JSON.stringify(response.data.user.tenant))
+      }
+      
       toast.success('Account created successfully!')
       onClose()
       
