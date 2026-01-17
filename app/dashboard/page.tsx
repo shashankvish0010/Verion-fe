@@ -74,9 +74,7 @@ function DashboardPage() {
   
   // Extract tenantId - for tenant role users, the tenantId is their own user.id
   // For other roles, it's user.tenantId or user.tenant.id
-  const tenantId = user?.role === 'tenant' 
-    ? user?.id 
-    : (user?.tenantId || user?.tenant?.id)
+  const tenantId = user?.tenantId
   
   const handleCopyTenantId = useCallback(async () => {
     if (tenantId) {
